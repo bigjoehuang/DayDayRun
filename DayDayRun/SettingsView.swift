@@ -11,15 +11,31 @@ struct SettingsView: View {
     @ObservedObject var settingsStore: SettingsStore
     @Environment(\.dismiss) var dismiss
     
-    @State private var timeInterval: String
-    @State private var distanceInterval: String
-    @State private var showInvalidInputAlert = false
-    @State private var invalidInputMessage = ""
+    // 时间间隔选项（分钟）
+    private let timeIntervalOptions: [Int] = [1, 10, 30, 60]
+    private let timeIntervalLabels: [String] = ["每分钟", "每10分钟", "每30分钟", "每小时"]
+    
+    // 距离间隔选项（公里）
+    private let distanceIntervalOptions: [Double] = [0.1, 0.5, 1.0]
+    private let distanceIntervalLabels: [String] = ["每100米", "每500米", "每公里"]
+    
+    @State private var selectedTimeIntervalIndex: Int
+    @State private var selectedDistanceIntervalIndex: Int
     
     init(settingsStore: SettingsStore) {
         self.settingsStore = settingsStore
-        _timeInterval = State(initialValue: String(settingsStore.settings.timeInterval))
-        _distanceInterval = State(initialValue: String(format: "%.1f", settingsStore.settings.distanceInterval))
+        
+        // 初始化时间间隔选择索引
+        let timeOptions: [Int] = [1, 10, 30, 60]
+        let currentTimeInterval = settingsStore.settings.timeInterval
+        let timeIndex = timeOptions.firstIndex(of: currentTimeInterval) ?? 0
+        _selectedTimeIntervalIndex = State(initialValue: timeIndex)
+        
+        // 初始化距离间隔选择索引
+        let distanceOptions: [Double] = [0.1, 0.5, 1.0]
+        let currentDistanceInterval = settingsStore.settings.distanceInterval
+        let distanceIndex = distanceOptions.firstIndex(where: { abs($0 - currentDistanceInterval) < 0.01 }) ?? 2
+        _selectedDistanceIntervalIndex = State(initialValue: distanceIndex)
     }
     
     var body: some View {
@@ -44,26 +60,24 @@ struct SettingsView: View {
                 }
                 
                 Section(header: Text("语音播报设置")) {
-                    HStack {
-                        Text("时间间隔")
-                        Spacer()
-                        TextField("分钟", text: $timeInterval)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 100)
-                        Text("分钟")
-                            .foregroundColor(.secondary)
+                    Picker("时间间隔", selection: $selectedTimeIntervalIndex) {
+                        ForEach(0..<timeIntervalLabels.count, id: \.self) { index in
+                            Text(timeIntervalLabels[index]).tag(index)
+                        }
+                    }
+                    .onChange(of: selectedTimeIntervalIndex) { newIndex in
+                        settingsStore.settings.timeInterval = timeIntervalOptions[newIndex]
+                        settingsStore.save()
                     }
                     
-                    HStack {
-                        Text("距离间隔")
-                        Spacer()
-                        TextField("公里", text: $distanceInterval)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 100)
-                        Text("公里")
-                            .foregroundColor(.secondary)
+                    Picker("距离间隔", selection: $selectedDistanceIntervalIndex) {
+                        ForEach(0..<distanceIntervalLabels.count, id: \.self) { index in
+                            Text(distanceIntervalLabels[index]).tag(index)
+                        }
+                    }
+                    .onChange(of: selectedDistanceIntervalIndex) { newIndex in
+                        settingsStore.settings.distanceInterval = distanceIntervalOptions[newIndex]
+                        settingsStore.save()
                     }
                 }
                 
@@ -74,69 +88,12 @@ struct SettingsView: View {
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") {
                         dismiss()
                     }
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("保存") {
-                        saveSettings()
-                    }
-                }
             }
-            .alert("输入无效", isPresented: $showInvalidInputAlert) {
-                Button("确定", role: .cancel) { }
-            } message: {
-                Text(invalidInputMessage)
-            }
-        }
-    }
-    
-    private func saveSettings() {
-        var isValid = true
-        var errorMessage = ""
-        
-        // 解析并验证时间间隔
-        if let timeInt = Int(timeInterval.trimmingCharacters(in: .whitespaces)) {
-            if timeInt > 0 && timeInt <= 60 {
-                settingsStore.settings.timeInterval = timeInt
-            } else {
-                isValid = false
-                errorMessage = "时间间隔必须在1-60分钟之间"
-            }
-        } else {
-            isValid = false
-            errorMessage = "时间间隔必须是有效的数字"
-        }
-        
-        // 解析并验证距离间隔
-        if isValid {
-            if let distanceDouble = Double(distanceInterval.trimmingCharacters(in: .whitespaces)) {
-                if distanceDouble > 0 && distanceDouble <= 10.0 {
-                    settingsStore.settings.distanceInterval = distanceDouble
-                } else {
-                    isValid = false
-                    errorMessage = "距离间隔必须在0.1-10.0公里之间"
-                }
-            } else {
-                isValid = false
-                errorMessage = "距离间隔必须是有效的数字"
-            }
-        }
-        
-        if isValid {
-            // 保存设置
-            settingsStore.save()
-            // 关闭页面
-            dismiss()
-        } else {
-            // 显示错误提示
-            invalidInputMessage = errorMessage
-            showInvalidInputAlert = true
-            // 恢复原值
-            timeInterval = String(settingsStore.settings.timeInterval)
-            distanceInterval = String(format: "%.1f", settingsStore.settings.distanceInterval)
         }
     }
 }
