@@ -16,6 +16,11 @@ struct RunningView: View {
     @State private var wasRunningBeforeEnd = false // 记录点击结束按钮前的状态
     @State private var showBackConfirmation = false // 返回确认对话框
     @State private var showSettings = false // 显示设置页面
+    @State private var showLocationPermissionAlert = false // 显示位置权限提示
+    @State private var showLocationServicesAlert = false // 显示位置服务提示
+    @State private var showSaveFailedAlert = false // 显示保存失败提示
+    @State private var saveFailedReason = "" // 保存失败的原因
+    @State private var pendingRecord: RunRecord? // 待保存的记录（不满足条件）
     
     var body: some View {
         ZStack {
@@ -164,6 +169,16 @@ struct RunningView: View {
                 runManager.startRun()
             }
         }
+        .onChange(of: runManager.locationPermissionDenied) { denied in
+            if denied {
+                showLocationPermissionAlert = true
+            }
+        }
+        .onChange(of: runManager.locationServicesDisabled) { disabled in
+            if disabled {
+                showLocationServicesAlert = true
+            }
+        }
         .sheet(isPresented: $showSettings) {
             SettingsView(settingsStore: settingsStore)
         }
@@ -178,11 +193,19 @@ struct RunningView: View {
                 runManager.endRun()
                 // 保存记录
                 let record = RunRecord(from: runManager)
-                recordStore.addRecord(record)
-                // 重置管理器
-                runManager.reset()
-                // 返回主界面
-                dismiss()
+                let result = recordStore.addRecord(record)
+                
+                switch result {
+                case .success:
+                    // 保存成功，重置并返回
+                    runManager.reset()
+                    dismiss()
+                case .failed(let reason, let failedRecord):
+                    // 保存失败，显示提示
+                    saveFailedReason = reason
+                    pendingRecord = failedRecord
+                    showSaveFailedAlert = true
+                }
             }
         } message: {
             Text("确定要结束这次跑步吗？")
@@ -197,9 +220,19 @@ struct RunningView: View {
             Button("保存并返回") {
                 // 保存记录
                 let record = RunRecord(from: runManager)
-                recordStore.addRecord(record)
-                runManager.reset()
-                dismiss()
+                let result = recordStore.addRecord(record)
+                
+                switch result {
+                case .success:
+                    // 保存成功，重置并返回
+                    runManager.reset()
+                    dismiss()
+                case .failed(let reason, let failedRecord):
+                    // 保存失败，显示提示
+                    saveFailedReason = reason
+                    pendingRecord = failedRecord
+                    showSaveFailedAlert = true
+                }
             }
             Button("不保存", role: .destructive) {
                 runManager.reset()
@@ -207,6 +240,43 @@ struct RunningView: View {
             }
         } message: {
             Text("您有未完成的跑步记录，是否要保存？")
+        }
+        .alert("需要位置权限", isPresented: $showLocationPermissionAlert) {
+            Button("取消", role: .cancel) {
+                runManager.locationPermissionDenied = false
+            }
+            Button("去设置") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+                runManager.locationPermissionDenied = false
+            }
+        } message: {
+            Text("需要位置权限才能记录跑步路线和准确距离。请在设置中开启位置权限。")
+        }
+        .alert("位置服务未开启", isPresented: $showLocationServicesAlert) {
+            Button("确定", role: .cancel) {
+                runManager.locationServicesDisabled = false
+            }
+        } message: {
+            Text("请在系统设置中开启位置服务，才能使用GPS功能记录跑步路线。")
+        }
+        .alert("记录保存失败", isPresented: $showSaveFailedAlert) {
+            Button("取消", role: .cancel) {
+                // 取消保存，直接返回
+                runManager.reset()
+                dismiss()
+            }
+            Button("强制保存", role: .destructive) {
+                // 强制保存记录
+                if let record = pendingRecord {
+                    recordStore.addRecord(record, forceSave: true)
+                }
+                runManager.reset()
+                dismiss()
+            }
+        } message: {
+            Text("本次跑步记录不满足保存条件：\n\n\(saveFailedReason)\n\n是否要强制保存？")
         }
     }
 }

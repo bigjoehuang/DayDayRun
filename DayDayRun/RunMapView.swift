@@ -27,8 +27,11 @@ struct RunMapView: UIViewRepresentable {
         
         guard !coordinates.isEmpty else { return }
         
+        // 对GPS点进行抽稀处理，优化地图性能（当点数超过100时）
+        let simplifiedCoordinates = MapSimplifier.simplify(coordinates, tolerance: 0.0001)
+        
         // 创建路线点
-        let points = coordinates.map { $0.coordinate }
+        let points = simplifiedCoordinates.map { $0.coordinate }
         
         // 创建折线
         let polyline = MKPolyline(coordinates: points, count: points.count)

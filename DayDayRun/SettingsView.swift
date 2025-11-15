@@ -13,6 +13,8 @@ struct SettingsView: View {
     
     @State private var timeInterval: String
     @State private var distanceInterval: String
+    @State private var showInvalidInputAlert = false
+    @State private var invalidInputMessage = ""
     
     init(settingsStore: SettingsStore) {
         self.settingsStore = settingsStore
@@ -83,31 +85,59 @@ struct SettingsView: View {
                     }
                 }
             }
+            .alert("输入无效", isPresented: $showInvalidInputAlert) {
+                Button("确定", role: .cancel) { }
+            } message: {
+                Text(invalidInputMessage)
+            }
         }
     }
     
     private func saveSettings() {
+        var isValid = true
+        var errorMessage = ""
+        
         // 解析并验证时间间隔
-        if let timeInt = Int(timeInterval), timeInt > 0 {
-            settingsStore.settings.timeInterval = timeInt
+        if let timeInt = Int(timeInterval.trimmingCharacters(in: .whitespaces)) {
+            if timeInt > 0 && timeInt <= 60 {
+                settingsStore.settings.timeInterval = timeInt
+            } else {
+                isValid = false
+                errorMessage = "时间间隔必须在1-60分钟之间"
+            }
         } else {
-            // 如果输入无效，恢复原值
-            timeInterval = String(settingsStore.settings.timeInterval)
+            isValid = false
+            errorMessage = "时间间隔必须是有效的数字"
         }
         
         // 解析并验证距离间隔
-        if let distanceDouble = Double(distanceInterval), distanceDouble > 0 {
-            settingsStore.settings.distanceInterval = distanceDouble
-        } else {
-            // 如果输入无效，恢复原值
-            distanceInterval = String(format: "%.1f", settingsStore.settings.distanceInterval)
+        if isValid {
+            if let distanceDouble = Double(distanceInterval.trimmingCharacters(in: .whitespaces)) {
+                if distanceDouble > 0 && distanceDouble <= 10.0 {
+                    settingsStore.settings.distanceInterval = distanceDouble
+                } else {
+                    isValid = false
+                    errorMessage = "距离间隔必须在0.1-10.0公里之间"
+                }
+            } else {
+                isValid = false
+                errorMessage = "距离间隔必须是有效的数字"
+            }
         }
         
-        // 保存设置
-        settingsStore.save()
-        
-        // 关闭页面
-        dismiss()
+        if isValid {
+            // 保存设置
+            settingsStore.save()
+            // 关闭页面
+            dismiss()
+        } else {
+            // 显示错误提示
+            invalidInputMessage = errorMessage
+            showInvalidInputAlert = true
+            // 恢复原值
+            timeInterval = String(settingsStore.settings.timeInterval)
+            distanceInterval = String(format: "%.1f", settingsStore.settings.distanceInterval)
+        }
     }
 }
 

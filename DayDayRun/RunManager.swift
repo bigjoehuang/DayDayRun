@@ -20,13 +20,15 @@ enum RunState {
     case finished
 }
 
-class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
+class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate, AVSpeechSynthesizerDelegate {
     @Published var state: RunState = .notStarted
     @Published var elapsedTime: TimeInterval = 0
     @Published var distance: Double = 0 // 单位：公里
     @Published var pace: Double = 0 // 单位：分钟/公里
     @Published var locationCoordinates: [LocationCoordinate] = [] // GPS轨迹点
     @Published var countdownNumber: Int = 3 // 倒数数字
+    @Published var locationPermissionDenied: Bool = false // GPS权限被拒绝
+    @Published var locationServicesDisabled: Bool = false // 位置服务未开启
     
     private var timer: Timer?
     private var startTime: Date?
@@ -38,10 +40,13 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     
     // 语音播报（延迟初始化，避免启动时阻塞）
     private lazy var speechSynthesizer: AVSpeechSynthesizer = {
-        return AVSpeechSynthesizer()
+        let synthesizer = AVSpeechSynthesizer()
+        synthesizer.delegate = self
+        return synthesizer
     }()
     private var lastAnnouncedTime: TimeInterval = 0 // 上次播报的时间点（秒）
     private var lastAnnouncedDistance: Double = 0 // 上次播报的距离点（公里）
+    private var interruptedUtterance: AVSpeechUtterance? // 被中断的播报内容
     var settingsStore: SettingsStore? // 设置存储，由外部注入
     
     // 震动反馈（延迟初始化）
@@ -61,6 +66,89 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             self?.setupAudioSession()
         }
+        // 监听应用进入后台和回到前台的通知
+        setupBackgroundNotifications()
+        // 监听音频中断事件
+        setupAudioInterruptionNotifications()
+    }
+    
+    private func setupBackgroundNotifications() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(applicationDidEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(applicationWillEnterForeground),
+            name: UIApplication.willEnterForegroundNotification,
+            object: nil
+        )
+    }
+    
+    @objc private func applicationDidEnterBackground() {
+        // 应用进入后台时，如果正在跑步，暂停GPS更新（因为allowsBackgroundLocationUpdates = false）
+        // 但保持计时器运行，这样时间仍然准确
+        if state == .running {
+            // 注意：这里不改变state，只是停止GPS更新
+            // 因为如果改变state为paused，用户会看到暂停状态，但实际上时间还在继续
+            locationManager.stopUpdatingLocation()
+        }
+    }
+    
+    @objc private func applicationWillEnterForeground() {
+        // 应用回到前台时，如果正在跑步，恢复GPS更新
+        if state == .running {
+            locationManager.startUpdatingLocation()
+        }
+    }
+    
+    private func setupAudioInterruptionNotifications() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAudioInterruption),
+            name: AVAudioSession.interruptionNotification,
+            object: nil
+        )
+    }
+    
+    @objc private func handleAudioInterruption(_ notification: Notification) {
+        guard let userInfo = notification.userInfo,
+              let typeValue = userInfo[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: typeValue) else {
+            return
+        }
+        
+        switch type {
+        case .began:
+            // 音频中断开始（如电话、通知等）
+            if speechSynthesizer.isSpeaking {
+                // 保存当前正在播报的内容，以便恢复
+                // 注意：AVSpeechSynthesizer没有直接获取当前utterance的方法
+                // 我们通过delegate方法来处理
+            }
+        case .ended:
+            // 音频中断结束
+            if let optionsValue = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt {
+                let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
+                if options.contains(.shouldResume) {
+                    // 如果应该恢复，重新播报被中断的内容
+                    if let utterance = interruptedUtterance {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                            self?.speechSynthesizer.speak(utterance)
+                            self?.interruptedUtterance = nil
+                        }
+                    }
+                }
+            }
+        @unknown default:
+            break
+        }
+    }
+    
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
     
     private func setupAudioSession() {
@@ -146,6 +234,10 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
                 self.startActualRun()
             }
         }
+        // 将倒计时Timer也添加到common RunLoop模式
+        if let countdownTimer = countdownTimer {
+            RunLoop.current.add(countdownTimer, forMode: .common)
+        }
     }
     
     private func startActualRun() {
@@ -164,12 +256,22 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             self?.updateMetrics()
         }
+        // 将Timer添加到common RunLoop模式，确保在滚动等情况下也能正常工作
+        RunLoop.current.add(timer!, forMode: .common)
     }
     
     private func requestLocationPermission() {
+        // 检查位置服务是否开启
+        if !CLLocationManager.locationServicesEnabled() {
+            locationServicesDisabled = true
+            return
+        }
+        
         let status = locationManager.authorizationStatus
         if status == .notDetermined {
             locationManager.requestWhenInUseAuthorization()
+        } else if status == .denied || status == .restricted {
+            locationPermissionDenied = true
         }
     }
     
@@ -209,6 +311,8 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             self?.updateMetrics()
         }
+        // 将Timer添加到common RunLoop模式，确保在滚动等情况下也能正常工作
+        RunLoop.current.add(timer!, forMode: .common)
     }
     
     func endRun() {
@@ -232,6 +336,8 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         lastLocation = nil
         lastAnnouncedTime = 0
         lastAnnouncedDistance = 0
+        locationPermissionDenied = false
+        locationServicesDisabled = false
         timer?.invalidate()
         timer = nil
         countdownTimer?.invalidate()
@@ -369,6 +475,8 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
             speechSynthesizer.stopSpeaking(at: .immediate)
         }
         
+        // 保存当前utterance，以便中断后恢复
+        interruptedUtterance = utterance
         speechSynthesizer.speak(utterance)
     }
     
@@ -435,8 +543,21 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
+        
+        // 检查位置服务是否开启
+        if !CLLocationManager.locationServicesEnabled() {
+            locationServicesDisabled = true
+            locationPermissionDenied = false
+            return
+        }
+        
+        // 检查权限状态
         if status == .denied || status == .restricted {
-            print("位置权限被拒绝")
+            locationPermissionDenied = true
+            locationServicesDisabled = false
+        } else if status == .authorizedWhenInUse || status == .authorizedAlways {
+            locationPermissionDenied = false
+            locationServicesDisabled = false
         }
     }
     
@@ -470,6 +591,20 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         let minutes = Int(pace)
         let seconds = Int((pace - Double(minutes)) * 60)
         return String(format: "%02d:%02d", minutes, seconds)
+    }
+    
+    // MARK: - AVSpeechSynthesizerDelegate
+    
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        // 播报被取消（可能是中断）
+        interruptedUtterance = utterance
+    }
+    
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        // 播报完成，清除中断标记
+        if interruptedUtterance == utterance {
+            interruptedUtterance = nil
+        }
     }
 }
 

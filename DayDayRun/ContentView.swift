@@ -17,6 +17,70 @@ struct ContentView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 30) {
+                // 本周跑步统计卡片
+                if !recordStore.thisWeekRecords.isEmpty {
+                    VStack(spacing: 12) {
+                        HStack {
+                            Text("本周统计")
+                                .font(.headline)
+                                .foregroundColor(.primary)
+                            Spacer()
+                            Image(systemName: "calendar.badge.clock")
+                                .foregroundColor(.blue)
+                        }
+                        
+                        HStack(spacing: 20) {
+                            VStack(spacing: 4) {
+                                Text("\(recordStore.thisWeekRuns)")
+                                    .font(.title3)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(.blue)
+                                Text("次数")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            
+                            VStack(spacing: 4) {
+                                Text(recordStore.formattedThisWeekDistance())
+                                    .font(.title3)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(.green)
+                                Text("距离")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            
+                            VStack(spacing: 4) {
+                                Text(recordStore.formattedThisWeekDuration())
+                                    .font(.title3)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(.orange)
+                                Text("时间")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            
+                            if recordStore.thisWeekAveragePace > 0 {
+                                VStack(spacing: 4) {
+                                    Text(recordStore.formattedThisWeekAveragePace())
+                                        .font(.title3)
+                                        .fontWeight(.bold)
+                                        .foregroundColor(.purple)
+                                    Text("配速")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .padding()
+                    .background(Color(.systemGray6))
+                    .cornerRadius(12)
+                    .padding(.horizontal)
+                    .padding(.top)
+                }
+                
                 // 如果有正在进行的跑步，显示状态卡片
                 if runManager.state == .running || runManager.state == .paused || runManager.state == .countdown {
                     VStack(spacing: 15) {
