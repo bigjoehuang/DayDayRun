@@ -211,13 +211,13 @@ struct RunningView: View {
             Text("确定要结束这次跑步吗？")
         }
         .alert("返回主界面", isPresented: $showBackConfirmation) {
-            Button("继续跑步") {
-                // 如果之前是跑步状态，恢复跑步
-                if wasRunningBeforeEnd {
-                    runManager.resumeRun()
-                }
-            }
-            Button("保存并返回") {
+            // Button("继续跑步") {
+            //     // 如果之前是跑步状态，恢复跑步
+            //     if wasRunningBeforeEnd {
+            //         runManager.resumeRun()
+            //     }
+            // }
+            Button("保存") {
                 // 保存记录
                 let record = RunRecord(from: runManager)
                 let result = recordStore.addRecord(record)

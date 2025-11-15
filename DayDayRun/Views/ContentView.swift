@@ -19,88 +19,84 @@ struct ContentView: View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 30) {
-                    // 最近一次跑步记录卡片
-                    if let lastRecord = recordStore.lastRecord, runManager.state == .notStarted || runManager.state == .finished {
-                        VStack(spacing: 12) {
-                            HStack {
-                                Text("最近一次跑步")
-                                    .font(.headline)
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                Image(systemName: "clock.fill")
-                                    .foregroundColor(.blue)
-                            }
-                            
-                            HStack(spacing: 20) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("日期")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                    Text(formatDate(lastRecord.date))
-                                        .font(.subheadline)
-                                        .fontWeight(.semibold)
-                                        .foregroundColor(.primary)
-                                }
-                                
-                                Spacer()
-                                
-                                VStack(alignment: .trailing, spacing: 4) {
-                                    Text("距离")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                    Text(formatDistance(lastRecord.distance))
-                                        .font(.subheadline)
-                                        .fontWeight(.semibold)
-                                        .foregroundColor(.green)
-                                }
-                                
-                                VStack(alignment: .trailing, spacing: 4) {
-                                    Text("时间")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                    Text(formatTime(lastRecord.duration))
-                                        .font(.subheadline)
-                                        .fontWeight(.semibold)
-                                        .foregroundColor(.orange)
-                                }
-                            }
-                            
-                            if lastRecord.averagePace > 0 {
-                                Divider()
-                                
+                    // 最近一次跑步记录卡片（只在未开始或已完成时显示）
+                    if let lastRecord = recordStore.lastRecord, 
+                       (runManager.state == .notStarted || runManager.state == .finished) {
+                        Button(action: {
+                            showLastRecordDetail = true
+                        }) {
+                            VStack(spacing: 12) {
                                 HStack {
-                                    Text("配速")
-                                        .font(.subheadline)
-                                        .foregroundColor(.secondary)
-                                    Spacer()
-                                    Text(formatPace(lastRecord.averagePace) + " /公里")
-                                        .font(.subheadline)
-                                        .fontWeight(.semibold)
+                                    Text("最近一次跑步")
+                                        .font(.headline)
                                         .foregroundColor(.primary)
+                                    Spacer()
+                                    Image(systemName: "clock.fill")
+                                        .foregroundColor(.blue)
+                                }
+                                
+                                HStack(spacing: 20) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("日期")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                        Text(formatDate(lastRecord.date))
+                                            .font(.subheadline)
+                                            .fontWeight(.semibold)
+                                            .foregroundColor(.primary)
+                                    }
+                                    
+                                    Spacer()
+                                    
+                                    VStack(alignment: .trailing, spacing: 4) {
+                                        Text("距离")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                        Text(formatDistance(lastRecord.distance))
+                                            .font(.subheadline)
+                                            .fontWeight(.semibold)
+                                            .foregroundColor(.green)
+                                    }
+                                    
+                                    VStack(alignment: .trailing, spacing: 4) {
+                                        Text("时间")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                        Text(formatTime(lastRecord.duration))
+                                            .font(.subheadline)
+                                            .fontWeight(.semibold)
+                                            .foregroundColor(.orange)
+                                    }
+                                }
+                                
+                                if lastRecord.averagePace > 0 {
+                                    Divider()
+                                    
+                                    HStack {
+                                        Text("配速")
+                                            .font(.subheadline)
+                                            .foregroundColor(.secondary)
+                                        Spacer()
+                                        Text(formatPace(lastRecord.averagePace) + " /公里")
+                                            .font(.subheadline)
+                                            .fontWeight(.semibold)
+                                            .foregroundColor(.primary)
+                                    }
                                 }
                             }
-                            
-                            Button(action: {
-                                showLastRecordDetail = true
-                            }) {
-                                Text("查看详情")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.white)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 36)
-                                    .background(Color.blue)
-                                    .cornerRadius(8)
-                            }
+                            .padding()
+                            .frame(maxWidth: .infinity)
+                            .background(Color(.systemGray6))
+                            .cornerRadius(12)
                         }
-                        .padding()
-                        .background(Color(.systemGray6))
-                        .cornerRadius(12)
+                        .buttonStyle(PlainButtonStyle())
                         .padding(.horizontal)
                         .padding(.top)
                     }
                 
-                // 本周跑步统计卡片
-                if !recordStore.thisWeekRecords.isEmpty {
+                // 本周跑步统计卡片（只在未开始或已完成时显示）
+                if !recordStore.thisWeekRecords.isEmpty && 
+                   (runManager.state == .notStarted || runManager.state == .finished) {
                     VStack(spacing: 12) {
                         HStack {
                             Text("本周统计")
@@ -232,7 +228,7 @@ struct ContentView: View {
                 //     .font(.system(size: 32, weight: .bold))
                 //     .foregroundColor(.primary)
                 
-                Spacer()
+                // Spacer()
                 
                 // 开始跑步按钮
                 Button(action: {
