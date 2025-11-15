@@ -25,6 +25,10 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
     private var lastWeakSignalAlertTime: Date? // 上次弱信号提示时间
     private var weakSignalCount: Int = 0 // 连续弱信号计数
     
+    // 模拟模式
+    private var simulationMode: SimulationMode?
+    private var isSimulationMode: Bool = false
+    
     var locationPermissionDenied: Bool = false
     var locationServicesDisabled: Bool = false
     var gpsSamplingInterval: Int = 5 // GPS采样时间间隔（秒），默认5秒
@@ -44,18 +48,13 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
         locationManager.pausesLocationUpdatesAutomatically = false
     }
     
-    /// 设置GPS采样间隔
-    func setSamplingInterval(_ interval: Int) {
-        gpsSamplingInterval = interval
-        // 如果正在追踪，重启定时器
-        if samplingTimer != nil {
-            samplingTimer?.invalidate()
-            samplingTimer = nil
-            startTimeBasedSampling()
-        }
-    }
-    
     func startTracking() {
+        // 如果启用模拟模式，使用模拟数据
+        if isSimulationMode, let simulation = simulationMode {
+            simulation.start()
+            return
+        }
+        
         // 设置delegate（延迟到需要时，避免启动时初始化位置服务）
         if locationManager.delegate == nil {
             locationManager.delegate = self
@@ -69,6 +68,25 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
         
         // 启动固定时间间隔采样定时器
         startTimeBasedSampling()
+    }
+    
+    /// 启用模拟模式
+    func enableSimulationMode(scenario: TestScenario) {
+        isSimulationMode = true
+        if simulationMode == nil {
+            simulationMode = SimulationMode()
+            // 将 LocationTracker 的 delegate 传递给 SimulationMode
+            // 这样 SimulationMode 可以直接通知 RunManager
+            simulationMode?.delegate = delegate
+        }
+        simulationMode?.setScenario(scenario)
+        simulationMode?.setUpdateInterval(TimeInterval(gpsSamplingInterval))
+    }
+    
+    /// 禁用模拟模式
+    func disableSimulationMode() {
+        isSimulationMode = false
+        simulationMode?.stop()
     }
     
     private func startTimeBasedSampling() {
@@ -114,23 +132,46 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
     }
     
     func stopTracking() {
-        locationManager.stopUpdatingLocation()
-        // 停止定时器
-        samplingTimer?.invalidate()
-        samplingTimer = nil
-        lastSamplingTime = nil
+        if isSimulationMode {
+            simulationMode?.stop()
+        } else {
+            locationManager.stopUpdatingLocation()
+            samplingTimer?.invalidate()
+            samplingTimer = nil
+            lastSamplingTime = nil
+        }
     }
     
     func reset() {
         lastLocation = nil
         locationPermissionDenied = false
         locationServicesDisabled = false
-        locationManager.stopUpdatingLocation()
-        samplingTimer?.invalidate()
-        samplingTimer = nil
-        lastSamplingTime = nil
+        
+        if isSimulationMode {
+            simulationMode?.reset()
+        } else {
+            locationManager.stopUpdatingLocation()
+            samplingTimer?.invalidate()
+            samplingTimer = nil
+            lastSamplingTime = nil
+        }
+        
         lastWeakSignalAlertTime = nil
         weakSignalCount = 0
+    }
+    
+    /// 设置GPS采样间隔（同时更新模拟模式）
+    func setSamplingInterval(_ interval: Int) {
+        gpsSamplingInterval = interval
+        if isSimulationMode {
+            simulationMode?.setUpdateInterval(TimeInterval(interval))
+        } else {
+            if samplingTimer != nil {
+                samplingTimer?.invalidate()
+                samplingTimer = nil
+                startTimeBasedSampling()
+            }
+        }
     }
     
     // MARK: - GPS信号强度检测

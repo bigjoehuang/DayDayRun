@@ -168,6 +168,15 @@ class RunManager: NSObject, ObservableObject {
         // 设置GPS采样间隔（从设置中读取）
         if let settings = settingsStore?.settings {
             locationTracker.setSamplingInterval(settings.gpsSamplingInterval)
+            
+            // 如果启用模拟模式，设置模拟场景
+            if settings.enableSimulationMode {
+                if let scenario = TestScenario(rawValue: settings.testScenario) {
+                    locationTracker.enableSimulationMode(scenario: scenario)
+                }
+            } else {
+                locationTracker.disableSimulationMode()
+            }
         }
         
         // 开始位置跟踪
@@ -389,7 +398,7 @@ class RunManager: NSObject, ObservableObject {
         
         // 只在跑步状态下检查语音播报（暂停时不播报）
         if state == .running {
-            voiceAnnouncementManager.checkAndAnnounce()
+        voiceAnnouncementManager.checkAndAnnounce()
         }
     }
     

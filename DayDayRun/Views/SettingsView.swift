@@ -104,9 +104,31 @@ struct SettingsView: View {
                     }
                 }
                 
-                // Section(footer: Text("时间间隔：每X分钟播报一次已跑时间\n距离间隔：每Y公里播报一次已跑距离和耗时\nGPS采样间隔：固定时间间隔记录GPS坐标，避免静止时缺少轨迹点")) {
-                //     EmptyView()
-                // }
+                Section(header: Text("测试模式（开发用）")) {
+                    Toggle("启用模拟模式", isOn: Binding(
+                        get: { settingsStore.settings.enableSimulationMode },
+                        set: { newValue in
+                            settingsStore.settings.enableSimulationMode = newValue
+                            settingsStore.save()
+                        }
+                    ))
+                    
+                    if settingsStore.settings.enableSimulationMode {
+                        Picker("测试场景", selection: Binding(
+                            get: {
+                                TestScenario.allCases.firstIndex(where: { $0.rawValue == settingsStore.settings.testScenario }) ?? 0
+                            },
+                            set: { newIndex in
+                                settingsStore.settings.testScenario = TestScenario.allCases[newIndex].rawValue
+                                settingsStore.save()
+                            }
+                        )) {
+                            ForEach(0..<TestScenario.allCases.count, id: \.self) { index in
+                                Text(TestScenario.allCases[index].description).tag(index)
+                            }
+                        }
+                    }
+                }
             }
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)

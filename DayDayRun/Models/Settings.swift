@@ -13,13 +13,17 @@ struct RunSettings: Codable {
     var enableVoiceAnnouncement: Bool // 是否开启语音播报
     var enableCountdown: Bool // 跑步开始是否倒计时
     var gpsSamplingInterval: Int // GPS采样时间间隔（秒）
+    var enableSimulationMode: Bool // 是否开启模拟模式（用于测试）
+    var testScenario: String // 测试场景（TestScenario的rawValue）
     
-    init(timeInterval: Int = 30, distanceInterval: Double = 1.0, enableVoiceAnnouncement: Bool = true, enableCountdown: Bool = true, gpsSamplingInterval: Int = 5) {
+    init(timeInterval: Int = 30, distanceInterval: Double = 1.0, enableVoiceAnnouncement: Bool = true, enableCountdown: Bool = true, gpsSamplingInterval: Int = 5, enableSimulationMode: Bool = false, testScenario: String = TestScenario.normal.rawValue) {
         self.timeInterval = timeInterval
         self.distanceInterval = distanceInterval
         self.enableVoiceAnnouncement = enableVoiceAnnouncement
         self.enableCountdown = enableCountdown
         self.gpsSamplingInterval = gpsSamplingInterval
+        self.enableSimulationMode = enableSimulationMode
+        self.testScenario = testScenario
     }
 }
 
