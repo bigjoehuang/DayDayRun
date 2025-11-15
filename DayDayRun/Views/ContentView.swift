@@ -77,7 +77,7 @@ struct ContentView: View {
                                             .font(.subheadline)
                                             .foregroundColor(.secondary)
                                         Spacer()
-                                        Text(formatPace(lastRecord.averagePace) + " /公里")
+                                        Text(formatPace(lastRecord.averagePace))
                                             .font(.subheadline)
                                             .fontWeight(.semibold)
                                             .foregroundColor(.primary)
@@ -315,12 +315,7 @@ struct ContentView: View {
     }
     
     private func formatPace(_ pace: Double) -> String {
-        if pace == 0 {
-            return "--:--"
-        }
-        let minutes = Int(pace)
-        let seconds = Int((pace - Double(minutes)) * 60)
-        return String(format: "%02d:%02d", minutes, seconds)
+        return RunMetricsFormatter.formattedPace(pace)
     }
 }
 

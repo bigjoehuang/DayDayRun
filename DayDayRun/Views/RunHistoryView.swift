@@ -57,7 +57,7 @@ struct RunHistoryView: View {
                                     .font(.subheadline)
                                     .foregroundColor(.secondary)
                                 Spacer()
-                                Text(recordStore.formattedAveragePace() + " /公里")
+                                Text(recordStore.formattedAveragePace())
                                     .font(.subheadline)
                                     .fontWeight(.semibold)
                                     .foregroundColor(.primary)
@@ -156,7 +156,7 @@ struct RunRecordRow: View {
                 
                 // 配速
                 if record.averagePace > 0 {
-                    Label("配速: \(formatPace(record.averagePace)) /公里", systemImage: "speedometer")
+                    Label("配速: \(formatPace(record.averagePace))", systemImage: "speedometer")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -198,12 +198,7 @@ struct RunRecordRow: View {
     }
     
     private func formatPace(_ pace: Double) -> String {
-        if pace == 0 {
-            return "--:--"
-        }
-        let minutes = Int(pace)
-        let seconds = Int((pace - Double(minutes)) * 60)
-        return String(format: "%02d:%02d", minutes, seconds)
+        return RunMetricsFormatter.formattedPace(pace)
     }
 }
 

@@ -69,7 +69,7 @@ struct RunningView: View {
                         Text("配速")
                             .font(.system(size: 16))
                             .foregroundColor(.gray)
-                        Text(runManager.formattedPace(runManager.pace) + " /公里")
+                        Text(runManager.formattedPace(runManager.pace))
                             .font(.system(size: 36, weight: .semibold, design: .rounded))
                             .foregroundColor(.white)
                     }

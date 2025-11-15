@@ -26,14 +26,14 @@ struct RunMetricsFormatter {
         return String(format: "%.1f", distance) + " 公里"
     }
     
-    // 格式化配速显示
+    // 格式化配速显示（格式：5'30" /km）
     static func formattedPace(_ pace: Double) -> String {
         if pace == 0 {
-            return "--:--"
+            return "--'--\" /km"
         }
         let minutes = Int(pace)
         let seconds = Int((pace - Double(minutes)) * 60)
-        return String(format: "%02d:%02d", minutes, seconds)
+        return String(format: "%d'%02d\" /km", minutes, seconds)
     }
 }
 

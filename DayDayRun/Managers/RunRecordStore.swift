@@ -130,14 +130,14 @@ class RunRecordStore: ObservableObject {
         }
     }
     
-    /// 格式化平均配速
+    /// 格式化平均配速（格式：5'30" /km）
     func formattedAveragePace() -> String {
         if averagePace == 0 {
-            return "--:--"
+            return "--'--\" /km"
         }
         let minutes = Int(averagePace)
         let seconds = Int((averagePace - Double(minutes)) * 60)
-        return String(format: "%02d:%02d", minutes, seconds)
+        return String(format: "%d'%02d\" /km", minutes, seconds)
     }
     
     // MARK: - 本周统计
@@ -204,14 +204,14 @@ class RunRecordStore: ObservableObject {
         }
     }
     
-    /// 格式化本周平均配速
+    /// 格式化本周平均配速（格式：5'30" /km）
     func formattedThisWeekAveragePace() -> String {
         if thisWeekAveragePace == 0 {
-            return "--:--"
+            return "--'--\" /km"
         }
         let minutes = Int(thisWeekAveragePace)
         let seconds = Int((thisWeekAveragePace - Double(minutes)) * 60)
-        return String(format: "%02d:%02d", minutes, seconds)
+        return String(format: "%d'%02d\" /km", minutes, seconds)
     }
 }
 
