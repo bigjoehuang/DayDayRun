@@ -39,20 +39,31 @@ class RunStatePersistence {
     private let saveInterval: TimeInterval = 30.0 // 每30秒自动保存一次
     
     /// 保存跑步状态
-    func saveRunState(_ runManager: RunManager) {
+    func saveRunState(startTime: Date?, pausedTime: TimeInterval, pauseStartTime: Date?, distance: Double, locationCoordinates: [LocationCoordinate], cadenceSum: Int, cadenceCount: Int, state: RunState) {
         // 只在跑步或暂停状态下保存
-        guard runManager.state == .running || runManager.state == .paused else {
+        guard state == .running || state == .paused else {
             return
         }
         
-        let state = IncompleteRunState(from: runManager)
+        let stateString = state == .running ? "running" : "paused"
+        let incompleteState = IncompleteRunState(
+            startTime: startTime ?? Date(),
+            pausedTime: pausedTime,
+            pauseStartTime: pauseStartTime,
+            distance: distance,
+            locationCoordinates: locationCoordinates,
+            cadenceSum: cadenceSum,
+            cadenceCount: cadenceCount,
+            state: stateString
+        )
         
         // 使用JSONEncoder编码
-        if let encoded = try? JSONEncoder().encode(state) {
+        if let encoded = try? JSONEncoder().encode(incompleteState) {
             // 保存到UserDefaults
             UserDefaults.standard.set(encoded, forKey: saveKey)
             UserDefaults.standard.synchronize()
-            print("跑步状态已自动保存: 距离=\(String(format: "%.2f", state.distance))公里, 时间=\(Int(state.startTime.timeIntervalSinceNow))秒")
+            let elapsedTime = abs(incompleteState.startTime.timeIntervalSinceNow) - incompleteState.pausedTime
+            print("跑步状态已自动保存: 距离=\(String(format: "%.2f", incompleteState.distance))公里, 时间=\(Int(elapsedTime))秒")
         }
     }
     

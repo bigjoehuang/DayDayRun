@@ -33,8 +33,10 @@ class RunManager: NSObject, ObservableObject {
     private let hapticFeedbackManager: HapticFeedbackManager
     private let countdownManager: CountdownManager
     private let cadenceTracker: CadenceTracker
+    private let statePersistence: RunStatePersistence // 状态持久化管理器
     
     var settingsStore: SettingsStore? // 设置存储，由外部注入
+    
     
     override init() {
         // 初始化各个管理器
@@ -43,6 +45,7 @@ class RunManager: NSObject, ObservableObject {
         locationTracker = LocationTracker()
         countdownManager = CountdownManager()
         cadenceTracker = CadenceTracker()
+        statePersistence = RunStatePersistence()
         
         super.init()
         
@@ -54,6 +57,9 @@ class RunManager: NSObject, ObservableObject {
         
         // 监听应用进入后台和回到前台的通知
         setupBackgroundNotifications()
+        
+        // 监听应用即将终止的通知（用于紧急保存）
+        setupTerminationNotifications()
     }
     
     private func setupBackgroundNotifications() {
@@ -71,12 +77,48 @@ class RunManager: NSObject, ObservableObject {
         )
     }
     
+    private func setupTerminationNotifications() {
+        // 监听应用即将终止的通知
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(applicationWillTerminate),
+            name: UIApplication.willTerminateNotification,
+            object: nil
+        )
+    }
+    
+    @objc private func applicationWillTerminate() {
+        // 应用即将终止时，紧急保存当前状态
+        if state == .running || state == .paused {
+            saveCurrentState()
+        }
+    }
+    
+    /// 保存当前跑步状态
+    private func saveCurrentState() {
+        statePersistence.saveRunState(
+            startTime: startTime,
+            pausedTime: pausedTime,
+            pauseStartTime: pauseStartTime,
+            distance: distance,
+            locationCoordinates: locationCoordinates,
+            cadenceSum: cadenceSum,
+            cadenceCount: cadenceCount,
+            state: state
+        )
+    }
+    
     @objc private func applicationDidEnterBackground() {
         // 应用进入后台时，如果正在跑步，暂停GPS更新（因为allowsBackgroundLocationUpdates = false）
         // 但保持计时器运行，这样时间仍然准确
         if state == .running {
             locationTracker.stopTracking()
             cadenceTracker.stopTracking()
+        }
+        
+        // 进入后台时保存状态
+        if state == .running || state == .paused {
+            saveCurrentState()
         }
     }
     
@@ -139,6 +181,31 @@ class RunManager: NSObject, ObservableObject {
         }
         // 将Timer添加到common RunLoop模式，确保在滚动等情况下也能正常工作
         RunLoop.current.add(timer!, forMode: .common)
+        
+        // 启动自动保存定时器（每30秒保存一次）
+        startAutoSave()
+    }
+    
+    private func startAutoSave() {
+        // 停止之前的自动保存定时器
+        autoSaveTimer?.invalidate()
+        
+        // 创建新的自动保存定时器
+        autoSaveTimer = Timer.scheduledTimer(withTimeInterval: statePersistence.autoSaveInterval, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            // 只在跑步或暂停状态下保存
+            if self.state == .running || self.state == .paused {
+                self.saveCurrentState()
+            }
+        }
+        if let autoSaveTimer = autoSaveTimer {
+            RunLoop.current.add(autoSaveTimer, forMode: .common)
+        }
+    }
+    
+    private func stopAutoSave() {
+        autoSaveTimer?.invalidate()
+        autoSaveTimer = nil
     }
     
     func pauseRun() {
@@ -189,10 +256,14 @@ class RunManager: NSObject, ObservableObject {
         state = .finished
         timer?.invalidate()
         timer = nil
+        // 停止自动保存
+        stopAutoSave()
         // 停止位置更新
         locationTracker.stopTracking()
         // 停止步频追踪
         cadenceTracker.stopTracking()
+        // 清除未完成的跑步状态
+        statePersistence.clearIncompleteRunState()
     }
     
     func reset() {
@@ -213,12 +284,76 @@ class RunManager: NSObject, ObservableObject {
         
         timer?.invalidate()
         timer = nil
+        stopAutoSave()
+        
+        // 清除未完成的跑步状态
+        statePersistence.clearIncompleteRunState()
         
         // 重置各个管理器
         countdownManager.cancel()
         locationTracker.reset()
         voiceAnnouncementManager.reset()
         cadenceTracker.reset()
+    }
+    
+    // MARK: - 恢复跑步状态
+    
+    /// 检查是否有未完成的跑步
+    func hasIncompleteRun() -> Bool {
+        return statePersistence.hasIncompleteRun()
+    }
+    
+    /// 恢复未完成的跑步
+    func restoreIncompleteRun() -> Bool {
+        guard let savedState = statePersistence.loadIncompleteRunState() else {
+            return false
+        }
+        
+        // 恢复状态
+        self.startTime = savedState.startTime
+        self.pausedTime = savedState.pausedTime
+        
+        // 如果之前是暂停状态，需要计算暂停时长
+        if let pauseStartTime = savedState.pauseStartTime {
+            let pauseDuration = Date().timeIntervalSince(pauseStartTime)
+            self.pausedTime += pauseDuration
+            self.pauseStartTime = nil // 恢复后清除暂停开始时间
+        } else {
+            self.pauseStartTime = nil
+        }
+        
+        self.distance = savedState.distance
+        self.locationCoordinates = savedState.locationCoordinates
+        self.cadenceSum = savedState.cadenceSum
+        self.cadenceCount = savedState.cadenceCount
+        
+        // 恢复跑步状态
+        if savedState.state == "running" {
+            self.state = .running
+            // 恢复GPS和步频追踪
+            if let settings = settingsStore?.settings {
+                locationTracker.setSamplingInterval(settings.gpsSamplingInterval)
+            }
+            locationTracker.startTracking()
+            cadenceTracker.startTracking()
+            
+            // 重新启动计时器
+            timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                self?.updateMetrics()
+            }
+            RunLoop.current.add(timer!, forMode: .common)
+            
+            // 启动自动保存
+            startAutoSave()
+        } else if savedState.state == "paused" {
+            self.state = .paused
+            // 暂停状态不需要启动GPS和步频追踪
+        }
+        
+        // 立即更新一次指标
+        updateMetrics()
+        
+        return true
     }
     
     private func updateMetrics() {

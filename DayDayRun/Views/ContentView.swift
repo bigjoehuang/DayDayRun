@@ -14,6 +14,8 @@ struct ContentView: View {
     @State private var showRunningView = false
     @State private var showSettings = false
     @State private var showLastRecordDetail = false
+    @State private var showRestoreAlert = false // 显示恢复提示
+    @State private var hasCheckedIncompleteRun = false // 是否已检查未完成的跑步
     
     var body: some View {
         NavigationView {
@@ -299,6 +301,39 @@ struct ContentView: View {
                         RunDetailView(record: lastRecord)
                     }
                 }
+            }
+            .onAppear {
+                // 注入设置到RunManager
+                runManager.settingsStore = settingsStore
+                
+                // 应用启动时检查是否有未完成的跑步
+                if !hasCheckedIncompleteRun {
+                    hasCheckedIncompleteRun = true
+                    checkIncompleteRun()
+                }
+            }
+            .alert("恢复未完成的跑步", isPresented: $showRestoreAlert) {
+                Button("取消", role: .cancel) {
+                    // 取消恢复，清除未完成的跑步状态
+                    runManager.reset()
+                }
+                Button("恢复", role: .none) {
+                    // 恢复未完成的跑步
+                    if runManager.restoreIncompleteRun() {
+                        showRunningView = true
+                    }
+                }
+            } message: {
+                Text("检测到未完成的跑步记录，是否要恢复？")
+            }
+        }
+    }
+    
+    private func checkIncompleteRun() {
+        // 延迟检查，确保所有初始化完成
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            if runManager.hasIncompleteRun() {
+                showRestoreAlert = true
             }
         }
     }
