@@ -24,6 +24,7 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
     private var lastSamplingTime: Date? // 上次采样时间
     private var lastWeakSignalAlertTime: Date? // 上次弱信号提示时间
     private var weakSignalCount: Int = 0 // 连续弱信号计数
+    private var isTracking: Bool = false // 是否正在追踪位置
     
     // 模拟模式
     private var simulationMode: SimulationMode?
@@ -44,7 +45,8 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
     private func setupLocationManager() {
         locationManager.desiredAccuracy = kCLLocationAccuracyBest
         locationManager.distanceFilter = 5 // 每5米更新一次位置（距离采样）
-        locationManager.allowsBackgroundLocationUpdates = false
+        // 注意：allowsBackgroundLocationUpdates 只能在获得权限后设置
+        // 不能在初始化时设置，否则会崩溃
         locationManager.pausesLocationUpdatesAutomatically = false
     }
     
@@ -65,6 +67,25 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
         
         // 开始位置更新（距离采样）
         locationManager.startUpdatingLocation()
+        isTracking = true
+        
+        // 启用后台位置更新（必须在 startUpdatingLocation() 之后设置）
+        // 注意：iOS 要求必须有"始终"权限才能使用后台位置更新
+        // 如果只有"使用期间"权限，不要设置，否则会崩溃
+        let status = locationManager.authorizationStatus
+        if status == .authorizedAlways {
+            // 只有"始终"权限时才设置后台位置更新
+            // 延迟设置，确保 startUpdatingLocation 已经生效，系统已准备好
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                guard let self = self, self.isTracking else { return }
+                // 再次确认权限状态（可能在延迟期间改变了）
+                if self.locationManager.authorizationStatus == .authorizedAlways {
+                    self.locationManager.allowsBackgroundLocationUpdates = true
+                }
+            }
+        }
+        // "使用期间"权限：不设置后台位置更新
+        // 应用在后台时GPS会暂停，但这是正常的iOS行为
         
         // 启动固定时间间隔采样定时器
         startTimeBasedSampling()
@@ -132,10 +153,13 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
     }
     
     func stopTracking() {
+        isTracking = false
         if isSimulationMode {
             simulationMode?.stop()
         } else {
             locationManager.stopUpdatingLocation()
+            // 停止后台位置更新
+            locationManager.allowsBackgroundLocationUpdates = false
             samplingTimer?.invalidate()
             samplingTimer = nil
             lastSamplingTime = nil
@@ -143,6 +167,7 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
     }
     
     func reset() {
+        isTracking = false
         lastLocation = nil
         locationPermissionDenied = false
         locationServicesDisabled = false
@@ -151,6 +176,7 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
             simulationMode?.reset()
         } else {
             locationManager.stopUpdatingLocation()
+            locationManager.allowsBackgroundLocationUpdates = false
             samplingTimer?.invalidate()
             samplingTimer = nil
             lastSamplingTime = nil
@@ -218,10 +244,15 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
         
         let status = locationManager.authorizationStatus
         if status == .notDetermined {
+            // 请求"使用期间"权限（首次请求）
+            // 用户可以在设置中升级到"始终"权限以支持后台位置更新
             locationManager.requestWhenInUseAuthorization()
         } else if status == .denied || status == .restricted {
             locationPermissionDenied = true
             delegate?.locationTrackerDidChangePermission(denied: true, servicesDisabled: false)
+        } else if status == .authorizedWhenInUse {
+            // 只有"使用期间"权限，提示用户可以在设置中升级到"始终"权限
+            // 但不强制，应用仍然可以正常使用，只是后台时GPS会暂停
         }
     }
     
@@ -302,6 +333,18 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
             locationPermissionDenied = false
             locationServicesDisabled = false
             delegate?.locationTrackerDidChangePermission(denied: false, servicesDisabled: false)
+            
+            // 权限授予后，如果正在追踪位置且是"始终"权限，启用后台位置更新
+            // 必须在 startUpdatingLocation() 之后设置
+            if isTracking && status == .authorizedAlways {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                    guard let self = self, self.isTracking else { return }
+                    // 再次确认权限状态
+                    if self.locationManager.authorizationStatus == .authorizedAlways {
+                        self.locationManager.allowsBackgroundLocationUpdates = true
+                    }
+                }
+            }
         }
     }
 }

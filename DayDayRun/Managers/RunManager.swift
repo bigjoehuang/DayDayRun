@@ -110,12 +110,9 @@ class RunManager: NSObject, ObservableObject {
     }
     
     @objc private func applicationDidEnterBackground() {
-        // 应用进入后台时，如果正在跑步，暂停GPS更新（因为allowsBackgroundLocationUpdates = false）
-        // 但保持计时器运行，这样时间仍然准确
-        if state == .running {
-            locationTracker.stopTracking()
-            cadenceTracker.stopTracking()
-        }
+        // 应用进入后台时，如果正在跑步，保持GPS更新（已启用后台位置更新）
+        // 保持计时器运行，确保时间准确
+        // GPS和步频追踪在后台继续运行
         
         // 进入后台时保存状态
         if state == .running || state == .paused {
@@ -124,8 +121,10 @@ class RunManager: NSObject, ObservableObject {
     }
     
     @objc private func applicationWillEnterForeground() {
-        // 应用回到前台时，如果正在跑步，恢复GPS更新
+        // 应用回到前台时，如果正在跑步，确保GPS和步频追踪正常运行
+        // 由于已启用后台位置更新，GPS应该一直在运行，这里只是确保状态正确
         if state == .running {
+            // 确保GPS追踪正在运行（如果因为某些原因停止了，重新启动）
             locationTracker.startTracking()
             cadenceTracker.startTracking()
         }
