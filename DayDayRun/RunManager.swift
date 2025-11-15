@@ -368,26 +368,48 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
         
-        // 过滤掉不准确的位置
-        guard location.horizontalAccuracy > 0 && location.horizontalAccuracy < 50 else { return }
+        // 过滤掉不准确的位置（精度要求更严格）
+        guard location.horizontalAccuracy > 0 && location.horizontalAccuracy < 20 else { return }
         
-        // 记录GPS坐标点
-        let coordinate = LocationCoordinate(from: location)
-        locationCoordinates.append(coordinate)
+        // 检查位置时间戳，过滤掉过时的位置数据
+        let locationAge = -location.timestamp.timeIntervalSinceNow
+        guard locationAge < 5.0 else { return } // 位置数据不能超过5秒
         
-        // 计算实际距离（基于GPS）
-        if let lastLocation = lastLocation {
-            let distanceIncrement = location.distance(from: lastLocation) / 1000.0 // 转换为公里
-            // 只累加有效的距离增量（过滤GPS漂移，通常单次移动不会超过100米）
-            if distanceIncrement > 0 && distanceIncrement < 0.1 {
-                distance += distanceIncrement
+        // 如果有上一个位置，进行更严格的验证
+        if let previousLocation = lastLocation {
+            let distanceIncrement = location.distance(from: previousLocation) // 米
+            let timeInterval = location.timestamp.timeIntervalSince(previousLocation.timestamp)
+            
+            // 计算速度（米/秒）
+            let speed = timeInterval > 0 ? distanceIncrement / timeInterval : 0
+            
+            // 过滤条件：
+            // 1. 距离增量不能太大（单次移动不超过200米，防止GPS漂移）
+            // 2. 速度不能太快（跑步速度通常在0-10米/秒，约36公里/小时）
+            // 3. 时间间隔不能太大（超过30秒的数据可能是GPS恢复后的跳跃）
+            if distanceIncrement > 0 
+                && distanceIncrement < 200 
+                && speed < 10.0 
+                && timeInterval < 30.0 
+                && timeInterval > 0 {
+                // 累加有效距离
+                distance += distanceIncrement / 1000.0 // 转换为公里
+                
+                // 记录GPS坐标点
+                let coordinate = LocationCoordinate(from: location)
+                locationCoordinates.append(coordinate)
+                
+                self.lastLocation = location
+            } else {
+                // 数据异常，忽略此次更新，但保留上一个有效位置
+                print("GPS数据异常被过滤: 距离=\(distanceIncrement)米, 速度=\(speed)米/秒, 时间间隔=\(timeInterval)秒")
             }
         } else {
-            // 第一个GPS点，初始化距离为0（或可以设置为一个很小的值）
-            // 这里保持distance为0，直到有第二个点才开始计算距离
+            // 第一个GPS点，记录但不计算距离
+            let coordinate = LocationCoordinate(from: location)
+            locationCoordinates.append(coordinate)
+            self.lastLocation = location
         }
-        
-        lastLocation = location
     }
     
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
