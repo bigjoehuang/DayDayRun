@@ -21,6 +21,7 @@ class RunManager: NSObject, ObservableObject {
     @Published var locationServicesDisabled: Bool = false // 位置服务未开启
     
     private var timer: Timer?
+    private var autoSaveTimer: Timer? // 自动保存定时器
     private var startTime: Date?
     private var pausedTime: TimeInterval = 0 // 累积的暂停时间
     private var pauseStartTime: Date? // 当前暂停开始的时间
