@@ -21,13 +21,9 @@ struct RunMetricsFormatter {
         }
     }
     
-    // 格式化距离显示
+    // 格式化距离显示（统一使用公里，保留1位小数）
     static func formattedDistance(_ distance: Double) -> String {
-        if distance < 1.0 {
-            return String(format: "%.2f", distance * 1000) + " 米"
-        } else {
-            return String(format: "%.2f", distance) + " 公里"
-        }
+        return String(format: "%.1f", distance) + " 公里"
     }
     
     // 格式化配速显示

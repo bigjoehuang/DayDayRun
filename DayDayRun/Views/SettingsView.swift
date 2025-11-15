@@ -17,7 +17,7 @@ struct SettingsView: View {
     
     // 距离间隔选项（公里）
     private let distanceIntervalOptions: [Double] = [0.1, 0.5, 1.0]
-    private let distanceIntervalLabels: [String] = ["每100米", "每500米", "每公里"]
+    private let distanceIntervalLabels: [String] = ["每0.1公里", "每0.5公里", "每公里"]
     
     @State private var selectedTimeIntervalIndex: Int
     @State private var selectedDistanceIntervalIndex: Int

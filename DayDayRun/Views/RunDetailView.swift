@@ -105,7 +105,7 @@ struct RunDetailView: View {
                             .foregroundColor(.secondary)
                         if record.duration > 0 {
                             let speed = record.distance / (record.duration / 3600.0) // 公里/小时
-                            Text(String(format: "%.2f 公里/小时", speed))
+                            Text(String(format: "%.1f 公里/小时", speed))
                                 .font(.headline)
                                 .foregroundColor(.primary)
                         } else {
@@ -156,11 +156,7 @@ struct RunDetailView: View {
     }
     
     private func formatDistance(_ distance: Double) -> String {
-        if distance < 1.0 {
-            return String(format: "%.0f 米", distance * 1000)
-        } else {
-            return String(format: "%.2f 公里", distance)
-        }
+        return String(format: "%.1f 公里", distance)
     }
     
     private func formatDuration(_ duration: TimeInterval) -> String {

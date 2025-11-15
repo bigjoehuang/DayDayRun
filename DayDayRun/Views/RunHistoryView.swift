@@ -194,11 +194,7 @@ struct RunRecordRow: View {
     }
     
     private func formatDistance(_ distance: Double) -> String {
-        if distance < 1.0 {
-            return String(format: "%.0f 米", distance * 1000)
-        } else {
-            return String(format: "%.2f 公里", distance)
-        }
+        return String(format: "%.1f 公里", distance)
     }
     
     private func formatPace(_ pace: Double) -> String {

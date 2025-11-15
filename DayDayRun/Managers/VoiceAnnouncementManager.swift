@@ -156,13 +156,8 @@ class VoiceAnnouncementManager: NSObject, AVSpeechSynthesizerDelegate {
             timeString = "\(seconds)秒"
         }
         
-        let distanceString: String
-        if distance < 1.0 {
-            let meters = Int(distance * 1000)
-            distanceString = "\(meters)米"
-        } else {
-            distanceString = String(format: "%.2f公里", distance)
-        }
+        // 统一使用公里显示（保留1位小数）
+        let distanceString = String(format: "%.1f公里", distance)
         
         let announcement = "已经跑了\(distanceString)，耗时\(timeString)"
         speak(announcement)
