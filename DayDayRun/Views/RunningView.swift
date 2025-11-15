@@ -70,7 +70,7 @@ struct RunningView: View {
                                 .font(.system(size: 16))
                                 .foregroundColor(.gray)
                             Text(runManager.formattedPace(runManager.pace))
-                                .font(.system(size: 36, weight: .semibold, design: .rounded))
+                                .font(.system(size: 28, weight: .semibold, design: .rounded))
                                 .foregroundColor(.white)
                         }
                         
@@ -80,7 +80,7 @@ struct RunningView: View {
                                 .font(.system(size: 16))
                                 .foregroundColor(.gray)
                             Text("\(max(0, runManager.cadence))")
-                                .font(.system(size: 36, weight: .semibold, design: .rounded))
+                                .font(.system(size: 28, weight: .semibold, design: .rounded))
                                 .foregroundColor(.white)
                             Text("步/分钟")
                                 .font(.system(size: 12))

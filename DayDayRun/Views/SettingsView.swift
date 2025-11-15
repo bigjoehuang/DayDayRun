@@ -104,9 +104,9 @@ struct SettingsView: View {
                     }
                 }
                 
-                Section(footer: Text("时间间隔：每X分钟播报一次已跑时间\n距离间隔：每Y公里播报一次已跑距离和耗时\nGPS采样间隔：固定时间间隔记录GPS坐标，避免静止时缺少轨迹点")) {
-                    EmptyView()
-                }
+                // Section(footer: Text("时间间隔：每X分钟播报一次已跑时间\n距离间隔：每Y公里播报一次已跑距离和耗时\nGPS采样间隔：固定时间间隔记录GPS坐标，避免静止时缺少轨迹点")) {
+                //     EmptyView()
+                // }
             }
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
