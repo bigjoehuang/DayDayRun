@@ -13,7 +13,7 @@ struct RunSettings: Codable {
     var enableVoiceAnnouncement: Bool // 是否开启语音播报
     var enableCountdown: Bool // 跑步开始是否倒计时
     
-    init(timeInterval: Int = 5, distanceInterval: Double = 1.0, enableVoiceAnnouncement: Bool = true, enableCountdown: Bool = true) {
+    init(timeInterval: Int = 30, distanceInterval: Double = 1.0, enableVoiceAnnouncement: Bool = true, enableCountdown: Bool = true) {
         self.timeInterval = timeInterval
         self.distanceInterval = distanceInterval
         self.enableVoiceAnnouncement = enableVoiceAnnouncement
