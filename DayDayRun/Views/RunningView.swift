@@ -356,7 +356,7 @@ struct RunningView: View {
         // 这样用户可以随时松开取消，不会影响跑步状态
         
         // 创建定时器，每0.1秒更新一次进度
-        let totalDuration: TimeInterval = 1.5 //
+        let totalDuration: TimeInterval = 1.0
         let updateInterval: TimeInterval = 0.1 // 每0.1秒更新一次
         var elapsedTime: TimeInterval = 0.0
         
