@@ -179,7 +179,7 @@ struct RunDetailView: View {
     }
     
     private func formatDistance(_ distance: Double) -> String {
-        return String(format: "%.1f 公里", distance)
+        return RunMetricsFormatter.formattedDistanceForStatistics(distance)
     }
     
     private func formatDuration(_ duration: TimeInterval) -> String {

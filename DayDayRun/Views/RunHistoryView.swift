@@ -201,7 +201,7 @@ struct RunRecordRow: View {
     }
     
     private func formatDistance(_ distance: Double) -> String {
-        return String(format: "%.1f 公里", distance)
+        return RunMetricsFormatter.formattedDistanceForStatistics(distance)
     }
     
     private func formatPace(_ pace: Double) -> String {

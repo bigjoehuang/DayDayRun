@@ -38,7 +38,7 @@ class RunRecordStore: ObservableObject {
         // 检查是否满足条件
         var reasons: [String] = []
         if record.distance < minDistance {
-            reasons.append("距离过短（\(String(format: "%.1f", record.distance))公里，需要至少0.01公里）")
+            reasons.append("距离过短（\(RunMetricsFormatter.formattedDistanceForStatistics(record.distance))，需要至少0.01公里）")
         }
         if record.duration < minDuration {
             reasons.append("时间过短（\(Int(record.duration))秒，需要至少5秒）")
@@ -120,9 +120,9 @@ class RunRecordStore: ObservableObject {
         return totalCadence / recordsWithCadence.count
     }
     
-    /// 格式化总距离（统一使用公里，保留1位小数）
+    /// 格式化总距离（统一使用公里，保留2位小数）
     func formattedTotalDistance() -> String {
-        return String(format: "%.1f 公里", totalDistance)
+        return RunMetricsFormatter.formattedDistanceForStatistics(totalDistance)
     }
     
     /// 格式化总时间
@@ -204,9 +204,9 @@ class RunRecordStore: ObservableObject {
         return totalCadence / recordsWithCadence.count
     }
     
-    /// 格式化本周总距离（统一使用公里，保留1位小数）
+    /// 格式化本周总距离（统一使用公里，保留2位小数）
     func formattedThisWeekDistance() -> String {
-        return String(format: "%.1f 公里", thisWeekDistance)
+        return RunMetricsFormatter.formattedDistanceForStatistics(thisWeekDistance)
     }
     
     /// 格式化本周总时间
