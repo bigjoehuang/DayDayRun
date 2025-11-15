@@ -359,11 +359,17 @@ extension RunManager: CadenceTrackerDelegate {
     func cadenceTrackerDidUpdate(_ cadence: Int) {
         // 确保步频不为负数
         self.cadence = max(0, cadence)
-        // 累积步频值用于计算平均值（只在跑步状态下累积）
-        if state == .running && self.cadence > 0 {
+        // 累积步频值用于计算平均值（只在跑步状态下累积，且需要有实际移动）
+        if state == .running && self.cadence > 0 && distance > 0 {
             cadenceSum += self.cadence
             cadenceCount += 1
         }
+    }
+    
+    func cadenceTrackerShouldTrack() -> Bool {
+        // 只有在跑步状态且有实际移动（距离>0）时才追踪步频
+        // 这样可以避免静止时误判
+        return state == .running && distance > 0.001 // 至少移动1米
     }
     
     // 计算平均步频（用于保存记录）
