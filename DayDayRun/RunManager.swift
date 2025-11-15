@@ -98,14 +98,14 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     
     private func startCountdown() {
         state = .countdown
-        countdownNumber = 3
+        countdownNumber = 3 // 从3开始显示
         
         // 如果开启语音播报，立即播报"3"
         if let settings = settingsStore?.settings, settings.enableVoiceAnnouncement {
-            speak("\(countdownNumber)")
+            speak("3")
         }
         
-        // 每秒倒数一次
+        // 每秒倒数一次，严格按照每秒触发
         countdownTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] timer in
             guard let self = self else {
                 timer.invalidate()
@@ -114,18 +114,23 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
             
             self.countdownNumber -= 1
             
-            if self.countdownNumber > 0 {
-                // 如果开启语音播报，播报数字
+            if self.countdownNumber == 2 {
+                // 显示"2"，如果开启语音播报，播报"2"
                 if let settings = self.settingsStore?.settings, settings.enableVoiceAnnouncement {
-                    self.speak("\(self.countdownNumber)")
+                    self.speak("2")
+                }
+            } else if self.countdownNumber == 1 {
+                // 显示"1"，如果开启语音播报，播报"1"
+                if let settings = self.settingsStore?.settings, settings.enableVoiceAnnouncement {
+                    self.speak("1")
                 }
             } else if self.countdownNumber == 0 {
-                // 如果开启语音播报，播报"开始"并震动
+                // 显示"0"（瞬间），如果开启语音播报，播报"开始"并震动
                 if let settings = self.settingsStore?.settings, settings.enableVoiceAnnouncement {
                     self.speak("开始")
                 }
                 self.vibrate()
-            } else {
+            } else if self.countdownNumber < 0 {
                 // 倒数完成，开始真正的跑步
                 timer.invalidate()
                 self.countdownTimer = nil
