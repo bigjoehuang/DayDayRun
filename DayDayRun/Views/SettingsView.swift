@@ -19,8 +19,13 @@ struct SettingsView: View {
     private let distanceIntervalOptions: [Double] = [0.1, 0.5, 1.0]
     private let distanceIntervalLabels: [String] = ["每0.1公里", "每0.5公里", "每公里"]
     
+    // GPS采样间隔选项（秒）
+    private let gpsSamplingIntervalOptions: [Int] = [1, 5, 10, 20, 30, 60]
+    private let gpsSamplingIntervalLabels: [String] = ["1秒", "5秒", "10秒", "20秒", "30秒", "1分钟"]
+    
     @State private var selectedTimeIntervalIndex: Int
     @State private var selectedDistanceIntervalIndex: Int
+    @State private var selectedGpsSamplingIntervalIndex: Int
     
     init(settingsStore: SettingsStore) {
         self.settingsStore = settingsStore
@@ -36,6 +41,12 @@ struct SettingsView: View {
         let currentDistanceInterval = settingsStore.settings.distanceInterval
         let distanceIndex = distanceOptions.firstIndex(where: { abs($0 - currentDistanceInterval) < 0.01 }) ?? 2
         _selectedDistanceIntervalIndex = State(initialValue: distanceIndex)
+        
+        // 初始化GPS采样间隔选择索引
+        let gpsOptions: [Int] = [1, 5, 10, 20, 30, 60]
+        let currentGpsInterval = settingsStore.settings.gpsSamplingInterval
+        let gpsIndex = gpsOptions.firstIndex(of: currentGpsInterval) ?? 1 // 默认5秒
+        _selectedGpsSamplingIntervalIndex = State(initialValue: gpsIndex)
     }
     
     var body: some View {
@@ -81,7 +92,19 @@ struct SettingsView: View {
                     }
                 }
                 
-                Section(footer: Text("时间间隔：每X分钟播报一次已跑时间\n距离间隔：每Y公里播报一次已跑距离和耗时")) {
+                Section(header: Text("GPS设置")) {
+                    Picker("GPS采样间隔", selection: $selectedGpsSamplingIntervalIndex) {
+                        ForEach(0..<gpsSamplingIntervalLabels.count, id: \.self) { index in
+                            Text(gpsSamplingIntervalLabels[index]).tag(index)
+                        }
+                    }
+                    .onChange(of: selectedGpsSamplingIntervalIndex) { newIndex in
+                        settingsStore.settings.gpsSamplingInterval = gpsSamplingIntervalOptions[newIndex]
+                        settingsStore.save()
+                    }
+                }
+                
+                Section(footer: Text("时间间隔：每X分钟播报一次已跑时间\n距离间隔：每Y公里播报一次已跑距离和耗时\nGPS采样间隔：固定时间间隔记录GPS坐标，避免静止时缺少轨迹点")) {
                     EmptyView()
                 }
             }

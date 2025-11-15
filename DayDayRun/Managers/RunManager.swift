@@ -122,6 +122,11 @@ class RunManager: NSObject, ObservableObject {
         voiceAnnouncementManager.reset()
         cadenceTracker.reset()
         
+        // 设置GPS采样间隔（从设置中读取）
+        if let settings = settingsStore?.settings {
+            locationTracker.setSamplingInterval(settings.gpsSamplingInterval)
+        }
+        
         // 开始位置跟踪
         locationTracker.startTracking()
         

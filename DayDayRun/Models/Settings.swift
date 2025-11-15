@@ -12,12 +12,14 @@ struct RunSettings: Codable {
     var distanceInterval: Double // 距离播报间隔（公里）
     var enableVoiceAnnouncement: Bool // 是否开启语音播报
     var enableCountdown: Bool // 跑步开始是否倒计时
+    var gpsSamplingInterval: Int // GPS采样时间间隔（秒）
     
-    init(timeInterval: Int = 30, distanceInterval: Double = 1.0, enableVoiceAnnouncement: Bool = true, enableCountdown: Bool = true) {
+    init(timeInterval: Int = 30, distanceInterval: Double = 1.0, enableVoiceAnnouncement: Bool = true, enableCountdown: Bool = true, gpsSamplingInterval: Int = 5) {
         self.timeInterval = timeInterval
         self.distanceInterval = distanceInterval
         self.enableVoiceAnnouncement = enableVoiceAnnouncement
         self.enableCountdown = enableCountdown
+        self.gpsSamplingInterval = gpsSamplingInterval
     }
 }
 

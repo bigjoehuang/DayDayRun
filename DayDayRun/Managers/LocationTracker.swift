@@ -19,9 +19,12 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
     
     private let locationManager = CLLocationManager()
     private var lastLocation: CLLocation?
+    private var samplingTimer: Timer? // 固定时间间隔采样定时器
+    private var lastSamplingTime: Date? // 上次采样时间
     
     var locationPermissionDenied: Bool = false
     var locationServicesDisabled: Bool = false
+    var gpsSamplingInterval: Int = 5 // GPS采样时间间隔（秒），默认5秒
     
     override init() {
         super.init()
@@ -30,9 +33,20 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
     
     private func setupLocationManager() {
         locationManager.desiredAccuracy = kCLLocationAccuracyBest
-        locationManager.distanceFilter = 5 // 每5米更新一次位置
+        locationManager.distanceFilter = 5 // 每5米更新一次位置（距离采样）
         locationManager.allowsBackgroundLocationUpdates = false
         locationManager.pausesLocationUpdatesAutomatically = false
+    }
+    
+    /// 设置GPS采样间隔
+    func setSamplingInterval(_ interval: Int) {
+        gpsSamplingInterval = interval
+        // 如果正在追踪，重启定时器
+        if samplingTimer != nil {
+            samplingTimer?.invalidate()
+            samplingTimer = nil
+            startTimeBasedSampling()
+        }
     }
     
     func startTracking() {
@@ -44,12 +58,61 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
         // 请求位置权限
         requestLocationPermission()
         
-        // 开始位置更新
+        // 开始位置更新（距离采样）
         locationManager.startUpdatingLocation()
+        
+        // 启动固定时间间隔采样定时器
+        startTimeBasedSampling()
+    }
+    
+    private func startTimeBasedSampling() {
+        lastSamplingTime = Date()
+        
+        // 创建定时器，按固定间隔采样
+        samplingTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(gpsSamplingInterval), repeats: true) { [weak self] _ in
+            self?.performTimeBasedSampling()
+        }
+        // 将Timer添加到common RunLoop模式，确保在滚动等情况下也能正常工作
+        if let timer = samplingTimer {
+            RunLoop.current.add(timer, forMode: .common)
+        }
+    }
+    
+    private func performTimeBasedSampling() {
+        // 获取当前位置（如果可用）
+        if let location = locationManager.location {
+            // 验证位置有效性
+            guard location.horizontalAccuracy > 0 && location.horizontalAccuracy < 20 else { return }
+            let locationAge = -location.timestamp.timeIntervalSinceNow
+            guard locationAge < 5.0 else { return }
+            
+            // 记录坐标点（即使距离没有变化）
+            let coordinate = LocationCoordinate(from: location)
+            delegate?.locationTrackerDidUpdateCoordinate(coordinate)
+            
+            // 如果有上一个位置，检查距离变化
+            if let previousLocation = lastLocation {
+                let distanceIncrement = location.distance(from: previousLocation) // 米
+                
+                // 如果距离有变化，更新距离
+                if distanceIncrement > 0 && distanceIncrement < 200 {
+                    let distanceInKm = distanceIncrement / 1000.0 // 转换为公里
+                    delegate?.locationTrackerDidUpdateDistance(distanceInKm)
+                    self.lastLocation = location
+                }
+            } else {
+                // 第一个GPS点
+                self.lastLocation = location
+            }
+        }
     }
     
     func stopTracking() {
         locationManager.stopUpdatingLocation()
+        // 停止定时器
+        samplingTimer?.invalidate()
+        samplingTimer = nil
+        lastSamplingTime = nil
     }
     
     func reset() {
@@ -57,6 +120,9 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
         locationPermissionDenied = false
         locationServicesDisabled = false
         locationManager.stopUpdatingLocation()
+        samplingTimer?.invalidate()
+        samplingTimer = nil
+        lastSamplingTime = nil
     }
     
     private func requestLocationPermission() {
