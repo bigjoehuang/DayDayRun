@@ -168,7 +168,8 @@ class RunManager: NSObject, ObservableObject {
             self.pauseStartTime = nil
         }
         
-        // 恢复后，重置播报基准点
+        // 恢复后，重置播报基准点（避免恢复后立即播报）
+        // 注意：这里重置后，下次播报会按照新的间隔重新计算
         voiceAnnouncementManager.reset()
         
         // 恢复位置更新
@@ -243,8 +244,10 @@ class RunManager: NSObject, ObservableObject {
             pace = 0
         }
         
-        // 检查是否需要语音播报
-        voiceAnnouncementManager.checkAndAnnounce()
+        // 只在跑步状态下检查语音播报（暂停时不播报）
+        if state == .running {
+            voiceAnnouncementManager.checkAndAnnounce()
+        }
     }
     
     // MARK: - 格式化方法（直接使用RunMetricsFormatter）
@@ -280,6 +283,9 @@ extension RunManager: LocationTrackerDelegate {
     
     func locationTrackerDidDetectWeakSignal() {
         // GPS信号弱，进行语音提示
+        // 只在跑步状态下提示，且需要有实际运动（距离>0）
+        guard state == .running, distance > 0 else { return }
+        
         if let settings = settingsStore?.settings, settings.enableVoiceAnnouncement {
             voiceAnnouncementManager.speak("GPS信号弱，定位可能不准确")
         }

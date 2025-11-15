@@ -105,9 +105,13 @@ class VoiceAnnouncementManager: NSObject, AVSpeechSynthesizerDelegate {
         let elapsedTime = delegate.getElapsedTime()
         let distance = delegate.getDistance()
         
+        // 避免在刚开始跑步时立即播报（至少需要跑10秒或0.01公里）
+        let minTimeForAnnouncement: TimeInterval = 10.0 // 至少10秒
+        let minDistanceForAnnouncement: Double = 0.01 // 至少0.01公里（10米）
+        
         // 检查时间播报（每X分钟）
         let timeIntervalSeconds = Double(delegate.getTimeInterval()) * 60.0
-        if elapsedTime - lastAnnouncedTime >= timeIntervalSeconds {
+        if elapsedTime >= minTimeForAnnouncement && elapsedTime - lastAnnouncedTime >= timeIntervalSeconds {
             if delegate.shouldAnnounceTime() {
                 announceTime(elapsedTime: elapsedTime)
             } else {
@@ -117,7 +121,7 @@ class VoiceAnnouncementManager: NSObject, AVSpeechSynthesizerDelegate {
         }
         
         // 检查距离播报（每Y公里）
-        if distance - lastAnnouncedDistance >= delegate.getDistanceInterval() {
+        if distance >= minDistanceForAnnouncement && distance - lastAnnouncedDistance >= delegate.getDistanceInterval() {
             if delegate.shouldAnnounceDistance() {
                 announceDistance(elapsedTime: elapsedTime, distance: distance)
             } else {
