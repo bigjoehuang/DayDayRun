@@ -43,6 +43,32 @@ struct RunningView: View {
                 // 正常跑步界面
                 ScrollView {
                     VStack(spacing: 25) {
+                        // 暂停状态提示（醒目显示）
+                        if runManager.state == .paused {
+                            HStack(spacing: 8) {
+                                Image(systemName: "pause.circle.fill")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.orange)
+                                Text("已暂停")
+                                    .font(.system(size: 22, weight: .bold))
+                                    .foregroundColor(.orange)
+                            }
+                            .padding(.horizontal, 24)
+                            .padding(.vertical, 14)
+                            .background(
+                                RoundedRectangle(cornerRadius: 30)
+                                    .fill(Color.orange.opacity(0.25))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 30)
+                                            .stroke(Color.orange, lineWidth: 2.5)
+                                    )
+                            )
+                            .shadow(color: Color.orange.opacity(0.3), radius: 8, x: 0, y: 4)
+                            .padding(.top, 20)
+                            .transition(.scale.combined(with: .opacity))
+                            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: runManager.state)
+                        }
+                        
                         // 已跑公里数（放在最上面）
                         VStack(spacing: 8) {
                             Text("距离")
@@ -52,7 +78,7 @@ struct RunningView: View {
                                 .font(.system(size: 48, weight: .bold, design: .rounded))
                                 .foregroundColor(.white)
                         }
-                        .padding(.top, 20)
+                        .padding(.top, runManager.state == .paused ? 10 : 20)
                         
                         // 耗时显示
                         VStack(spacing: 8) {

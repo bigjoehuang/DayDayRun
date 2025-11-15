@@ -231,6 +231,12 @@ class RunManager: NSObject, ObservableObject {
         cadenceTracker.stopTracking()
         // 记录暂停开始的时间
         pauseStartTime = Date()
+        
+        // 语音提示和震动
+        if let settings = settingsStore?.settings, settings.enableVoiceAnnouncement {
+            voiceAnnouncementManager.speak("跑步已暂停")
+        }
+        hapticFeedbackManager.vibrate()
     }
     
     func resumeRun() {
@@ -260,6 +266,12 @@ class RunManager: NSObject, ObservableObject {
         }
         // 将Timer添加到common RunLoop模式，确保在滚动等情况下也能正常工作
         RunLoop.current.add(timer!, forMode: .common)
+        
+        // 语音提示和震动
+        if let settings = settingsStore?.settings, settings.enableVoiceAnnouncement {
+            voiceAnnouncementManager.speak("跑步继续")
+        }
+        hapticFeedbackManager.vibrate()
     }
     
     func endRun() {
