@@ -12,9 +12,12 @@ struct RunningView: View {
     @ObservedObject var recordStore: RunRecordStore
     @ObservedObject var settingsStore: SettingsStore
     @Environment(\.dismiss) var dismiss
-    @State private var showEndRunConfirmation = false
-    @State private var wasRunningBeforeEnd = false // 记录点击结束按钮前的状态
     @State private var showBackConfirmation = false // 返回确认对话框
+    @State private var wasRunningBeforeEnd = false // 记录点击结束按钮前的状态（用于返回逻辑）
+    @State private var isEndButtonPressed = false // 结束按钮是否被按下
+    @State private var endButtonProgress: Double = 0.0 // 结束按钮进度（0.0-1.0）
+    @State private var endButtonTimer: Timer? // 结束按钮倒计时定时器
+    @State private var showEndButtonToast = false // 显示结束按钮提示
     @State private var showSettings = false // 显示设置页面
     @State private var showLocationPermissionAlert = false // 显示位置权限提示
     @State private var showLocationServicesAlert = false // 显示位置服务提示
@@ -131,22 +134,50 @@ struct RunningView: View {
                                     .clipShape(Circle())
                             }
                             
-                            // 结束按钮
-                            Button(action: {
-                                // 记录点击结束按钮前的状态（用于取消时恢复）
-                                wasRunningBeforeEnd = (runManager.state == .running)
-                                // 如果正在跑步，先暂停
-                                if runManager.state == .running {
-                                    runManager.pauseRun()
-                                }
-                                showEndRunConfirmation = true
-                            }) {
-                                Image(systemName: "stop.fill")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(.white)
+                            // 结束按钮（长按5秒）
+                            ZStack {
+                                // 进度环
+                                Circle()
+                                    .stroke(Color.red.opacity(0.3), lineWidth: 4)
                                     .frame(width: 70, height: 70)
-                                    .background(Color.red)
-                                    .clipShape(Circle())
+                                
+                                // 进度填充
+                                Circle()
+                                    .trim(from: 0, to: endButtonProgress)
+                                    .stroke(Color.red, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                                    .frame(width: 70, height: 70)
+                                    .rotationEffect(.degrees(-90))
+                                    .animation(.linear(duration: 0.1), value: endButtonProgress)
+                                
+                                // 按钮
+                                Button(action: {
+                                    // 点击时显示toast提示
+                                    showEndButtonToast = true
+                                    // 2秒后自动隐藏
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                                        showEndButtonToast = false
+                                    }
+                                }) {
+                                    Image(systemName: "stop.fill")
+                                        .font(.system(size: 24))
+                                        .foregroundColor(.white)
+                                        .frame(width: 70, height: 70)
+                                        .background(Color.red)
+                                        .clipShape(Circle())
+                                }
+                                .simultaneousGesture(
+                                    DragGesture(minimumDistance: 0)
+                                        .onChanged { _ in
+                                            // 开始长按时隐藏toast
+                                            showEndButtonToast = false
+                                            if !isEndButtonPressed {
+                                                startEndButtonCountdown()
+                                            }
+                                        }
+                                        .onEnded { _ in
+                                            cancelEndButtonCountdown()
+                                        }
+                                )
                             }
                         }
                         .padding(.top, 20)
@@ -154,6 +185,25 @@ struct RunningView: View {
                     }
                     .padding()
                 }
+            }
+            
+            // Toast提示
+            if showEndButtonToast {
+                VStack {
+                    Spacer()
+                    Text("长按结束跑步")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 25)
+                                .fill(Color.black.opacity(0.7))
+                        )
+                        .padding(.bottom, 100)
+                }
+                .transition(.opacity.combined(with: .scale))
+                .animation(.easeInOut(duration: 0.2), value: showEndButtonToast)
             }
         }
         .navigationBarBackButtonHidden(true)
@@ -220,34 +270,6 @@ struct RunningView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(settingsStore: settingsStore)
-        }
-        .alert("结束跑步", isPresented: $showEndRunConfirmation) {
-            Button("取消", role: .cancel) {
-                // 如果之前是跑步状态，点击取消后恢复跑步
-                if wasRunningBeforeEnd {
-                    runManager.resumeRun()
-                }
-            }
-            Button("确认结束", role: .destructive) {
-                runManager.endRun()
-                // 保存记录
-                let record = RunRecord(from: runManager)
-                let result = recordStore.addRecord(record)
-                
-                switch result {
-                case .success:
-                    // 保存成功，重置并返回
-                    runManager.reset()
-                    dismiss()
-                case .failed(let reason, let failedRecord):
-                    // 保存失败，显示提示
-                    saveFailedReason = reason
-                    pendingRecord = failedRecord
-                    showSaveFailedAlert = true
-                }
-            }
-        } message: {
-            Text("确定要结束这次跑步吗？")
         }
         .alert("返回主界面", isPresented: $showBackConfirmation) {
             // Button("继续跑步") {
@@ -316,6 +338,84 @@ struct RunningView: View {
             }
         } message: {
             Text("本次跑步记录不满足保存条件：\n\n\(saveFailedReason)\n\n是否要强制保存？")
+        }
+        .onDisappear {
+            // 视图消失时清理定时器
+            endButtonTimer?.invalidate()
+            endButtonTimer = nil
+        }
+    }
+    
+    // MARK: - 结束按钮长按逻辑
+    
+    private func startEndButtonCountdown() {
+        isEndButtonPressed = true
+        endButtonProgress = 0.0
+        
+        // 如果正在跑步，先暂停
+        if runManager.state == .running {
+            runManager.pauseRun()
+        }
+        
+        // 创建定时器，每0.1秒更新一次进度
+        let totalDuration: TimeInterval = 5.0 // 5秒
+        let updateInterval: TimeInterval = 0.1 // 每0.1秒更新一次
+        var elapsedTime: TimeInterval = 0.0
+        
+        endButtonTimer = Timer.scheduledTimer(withTimeInterval: updateInterval, repeats: true) { timer in
+            elapsedTime += updateInterval
+            let progress = min(elapsedTime / totalDuration, 1.0)
+            
+            // 在主线程更新UI状态
+            DispatchQueue.main.async {
+                endButtonProgress = progress
+            }
+            
+            // 达到5秒，结束跑步
+            if elapsedTime >= totalDuration {
+                timer.invalidate()
+                DispatchQueue.main.async {
+                    endButtonTimer = nil
+                    isEndButtonPressed = false
+                    endButtonProgress = 0.0
+                    endRun()
+                }
+            }
+        }
+        
+        if let timer = endButtonTimer {
+            RunLoop.current.add(timer, forMode: .common)
+        }
+    }
+    
+    private func cancelEndButtonCountdown() {
+        endButtonTimer?.invalidate()
+        endButtonTimer = nil
+        isEndButtonPressed = false
+        endButtonProgress = 0.0
+        
+        // 如果之前是跑步状态，恢复跑步
+        if runManager.state == .paused && runManager.distance > 0 {
+            runManager.resumeRun()
+        }
+    }
+    
+    private func endRun() {
+        runManager.endRun()
+        // 保存记录
+        let record = RunRecord(from: runManager)
+        let result = recordStore.addRecord(record)
+        
+        switch result {
+        case .success:
+            // 保存成功，重置并返回
+            runManager.reset()
+            dismiss()
+        case .failed(let reason, let failedRecord):
+            // 保存失败，显示提示
+            saveFailedReason = reason
+            pendingRecord = failedRecord
+            showSaveFailedAlert = true
         }
     }
 }
