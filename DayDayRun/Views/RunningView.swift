@@ -134,7 +134,7 @@ struct RunningView: View {
                                     .clipShape(Circle())
                             }
                             
-                            // 结束按钮（长按5秒）
+                            // 结束按钮（长按3秒）
                             ZStack {
                                 // 进度环
                                 Circle()
@@ -352,11 +352,11 @@ struct RunningView: View {
         isEndButtonPressed = true
         endButtonProgress = 0.0
         
-        // 注意：不在长按开始时暂停，只在达到5秒后结束
+        // 注意：不在长按开始时暂停，只在达到3秒后结束
         // 这样用户可以随时松开取消，不会影响跑步状态
         
         // 创建定时器，每0.1秒更新一次进度
-        let totalDuration: TimeInterval = 5.0 // 5秒
+        let totalDuration: TimeInterval = 1.5 //
         let updateInterval: TimeInterval = 0.1 // 每0.1秒更新一次
         var elapsedTime: TimeInterval = 0.0
         
@@ -369,7 +369,7 @@ struct RunningView: View {
                 endButtonProgress = progress
             }
             
-            // 达到5秒，结束跑步
+            // 达到3秒，结束跑步
             if elapsedTime >= totalDuration {
                 timer.invalidate()
                 DispatchQueue.main.async {
