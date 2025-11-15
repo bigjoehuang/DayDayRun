@@ -74,6 +74,19 @@ struct RunningView: View {
                             .foregroundColor(.white)
                     }
                     
+                    // 当前步频
+                    VStack(spacing: 8) {
+                        Text("步频")
+                            .font(.system(size: 16))
+                            .foregroundColor(.gray)
+                        Text("\(runManager.cadence)")
+                            .font(.system(size: 36, weight: .semibold, design: .rounded))
+                            .foregroundColor(.white)
+                        Text("步/分钟")
+                            .font(.system(size: 12))
+                            .foregroundColor(.gray)
+                    }
+                    
                     Spacer()
                     
                     // 控制按钮

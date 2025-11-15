@@ -110,6 +110,16 @@ class RunRecordStore: ObservableObject {
         return totalTime / totalDistance
     }
     
+    /// 平均步频（步/分钟）
+    var averageCadence: Int {
+        let recordsWithCadence = records.filter { $0.averageCadence > 0 }
+        guard !recordsWithCadence.isEmpty else {
+            return 0
+        }
+        let totalCadence = recordsWithCadence.reduce(0) { $0 + $1.averageCadence }
+        return totalCadence / recordsWithCadence.count
+    }
+    
     /// 格式化总距离（统一使用公里，保留1位小数）
     func formattedTotalDistance() -> String {
         return String(format: "%.1f 公里", totalDistance)
@@ -182,6 +192,16 @@ class RunRecordStore: ObservableObject {
             return 0
         }
         return time / distance
+    }
+    
+    /// 本周平均步频（步/分钟）
+    var thisWeekAverageCadence: Int {
+        let recordsWithCadence = thisWeekRecords.filter { $0.averageCadence > 0 }
+        guard !recordsWithCadence.isEmpty else {
+            return 0
+        }
+        let totalCadence = recordsWithCadence.reduce(0) { $0 + $1.averageCadence }
+        return totalCadence / recordsWithCadence.count
     }
     
     /// 格式化本周总距离（统一使用公里，保留1位小数）

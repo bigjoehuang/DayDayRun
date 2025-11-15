@@ -83,6 +83,21 @@ struct ContentView: View {
                                             .foregroundColor(.primary)
                                     }
                                 }
+                                
+                                if lastRecord.averageCadence > 0 {
+                                    Divider()
+                                    
+                                    HStack {
+                                        Text("步频")
+                                            .font(.subheadline)
+                                            .foregroundColor(.secondary)
+                                        Spacer()
+                                        Text("\(lastRecord.averageCadence) 步/分钟")
+                                            .font(.subheadline)
+                                            .fontWeight(.semibold)
+                                            .foregroundColor(.primary)
+                                    }
+                                }
                             }
                             .padding()
                             .frame(maxWidth: .infinity)

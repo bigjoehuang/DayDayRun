@@ -97,6 +97,28 @@ struct RunDetailView: View {
                     .cornerRadius(12)
                 }
                 
+                // 平均步频
+                if record.averageCadence > 0 {
+                    VStack(spacing: 12) {
+                        Image(systemName: "figure.run")
+                            .font(.system(size: 40))
+                            .foregroundColor(.blue)
+                        Text("平均步频")
+                            .font(.headline)
+                            .foregroundColor(.secondary)
+                        Text("\(record.averageCadence)")
+                            .font(.system(size: 36, weight: .semibold, design: .rounded))
+                            .foregroundColor(.primary)
+                        Text("步/分钟")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity)
+                    .background(Color(.systemGray6))
+                    .cornerRadius(12)
+                }
+                
                 // 其他统计信息
                 HStack(spacing: 20) {
                     VStack(spacing: 8) {

@@ -14,6 +14,7 @@ class RunManager: NSObject, ObservableObject {
     @Published var elapsedTime: TimeInterval = 0
     @Published var distance: Double = 0 // 单位：公里
     @Published var pace: Double = 0 // 单位：分钟/公里
+    @Published var cadence: Int = 0 // 当前步频（步/分钟）
     @Published var locationCoordinates: [LocationCoordinate] = [] // GPS轨迹点
     @Published var countdownNumber: Int = 3 // 倒数数字
     @Published var locationPermissionDenied: Bool = false // GPS权限被拒绝
@@ -23,12 +24,15 @@ class RunManager: NSObject, ObservableObject {
     private var startTime: Date?
     private var pausedTime: TimeInterval = 0 // 累积的暂停时间
     private var pauseStartTime: Date? // 当前暂停开始的时间
+    private var cadenceSum: Int = 0 // 步频累积值（用于计算平均值）
+    private var cadenceCount: Int = 0 // 步频更新次数（用于计算平均值）
     
     // 各个功能管理器
     private let locationTracker: LocationTracker
     private let voiceAnnouncementManager: VoiceAnnouncementManager
     private let hapticFeedbackManager: HapticFeedbackManager
     private let countdownManager: CountdownManager
+    private let cadenceTracker: CadenceTracker
     
     var settingsStore: SettingsStore? // 设置存储，由外部注入
     
@@ -38,6 +42,7 @@ class RunManager: NSObject, ObservableObject {
         voiceAnnouncementManager = VoiceAnnouncementManager(hapticFeedback: hapticFeedbackManager)
         locationTracker = LocationTracker()
         countdownManager = CountdownManager()
+        cadenceTracker = CadenceTracker()
         
         super.init()
         
@@ -45,6 +50,7 @@ class RunManager: NSObject, ObservableObject {
         locationTracker.delegate = self
         voiceAnnouncementManager.delegate = self
         countdownManager.delegate = self
+        cadenceTracker.delegate = self
         
         // 监听应用进入后台和回到前台的通知
         setupBackgroundNotifications()
@@ -70,6 +76,7 @@ class RunManager: NSObject, ObservableObject {
         // 但保持计时器运行，这样时间仍然准确
         if state == .running {
             locationTracker.stopTracking()
+            cadenceTracker.stopTracking()
         }
     }
     
@@ -77,6 +84,7 @@ class RunManager: NSObject, ObservableObject {
         // 应用回到前台时，如果正在跑步，恢复GPS更新
         if state == .running {
             locationTracker.startTracking()
+            cadenceTracker.startTracking()
         }
     }
     
@@ -105,13 +113,20 @@ class RunManager: NSObject, ObservableObject {
         pausedTime = 0
         pauseStartTime = nil
         locationCoordinates = []
+        cadence = 0
+        cadenceSum = 0
+        cadenceCount = 0
         
         // 重置各个管理器
         locationTracker.reset()
         voiceAnnouncementManager.reset()
+        cadenceTracker.reset()
         
         // 开始位置跟踪
         locationTracker.startTracking()
+        
+        // 开始步频追踪
+        cadenceTracker.startTracking()
         
         // 开始计时器
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -130,6 +145,8 @@ class RunManager: NSObject, ObservableObject {
         timer = nil
         // 停止位置更新
         locationTracker.stopTracking()
+        // 停止步频追踪
+        cadenceTracker.stopTracking()
         // 记录暂停开始的时间
         pauseStartTime = Date()
     }
@@ -152,6 +169,9 @@ class RunManager: NSObject, ObservableObject {
         // 恢复位置更新
         locationTracker.startTracking()
         
+        // 恢复步频追踪
+        cadenceTracker.startTracking()
+        
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             self?.updateMetrics()
         }
@@ -165,6 +185,8 @@ class RunManager: NSObject, ObservableObject {
         timer = nil
         // 停止位置更新
         locationTracker.stopTracking()
+        // 停止步频追踪
+        cadenceTracker.stopTracking()
     }
     
     func reset() {
@@ -172,6 +194,7 @@ class RunManager: NSObject, ObservableObject {
         elapsedTime = 0
         distance = 0
         pace = 0
+        cadence = 0
         countdownNumber = 3
         startTime = nil
         pausedTime = 0
@@ -179,6 +202,8 @@ class RunManager: NSObject, ObservableObject {
         locationCoordinates = []
         locationPermissionDenied = false
         locationServicesDisabled = false
+        cadenceSum = 0
+        cadenceCount = 0
         
         timer?.invalidate()
         timer = nil
@@ -187,6 +212,7 @@ class RunManager: NSObject, ObservableObject {
         countdownManager.cancel()
         locationTracker.reset()
         voiceAnnouncementManager.reset()
+        cadenceTracker.reset()
     }
     
     private func updateMetrics() {
@@ -295,5 +321,26 @@ extension RunManager: CountdownManagerDelegate {
     
     func shouldVibrate() {
         hapticFeedbackManager.vibrate()
+    }
+}
+
+// MARK: - CadenceTrackerDelegate
+
+extension RunManager: CadenceTrackerDelegate {
+    func cadenceTrackerDidUpdate(_ cadence: Int) {
+        self.cadence = cadence
+        // 累积步频值用于计算平均值（只在跑步状态下累积）
+        if state == .running && cadence > 0 {
+            cadenceSum += cadence
+            cadenceCount += 1
+        }
+    }
+    
+    // 计算平均步频（用于保存记录）
+    var averageCadence: Int {
+        guard cadenceCount > 0 else {
+            return 0
+        }
+        return cadenceSum / cadenceCount
     }
 }

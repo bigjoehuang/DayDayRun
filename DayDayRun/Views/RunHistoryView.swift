@@ -160,6 +160,13 @@ struct RunRecordRow: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
+                
+                // 步频
+                if record.averageCadence > 0 {
+                    Label("步频: \(record.averageCadence) 步/分钟", systemImage: "figure.run")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
             }
             
             Spacer()
