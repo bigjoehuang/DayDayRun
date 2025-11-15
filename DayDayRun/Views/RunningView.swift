@@ -46,27 +46,31 @@ struct RunningView: View {
                 // 正常跑步界面
                 ScrollView {
                     VStack(spacing: 25) {
-                        // 暂停状态提示（醒目显示）
+                        // 暂停状态提示（醒目显示，可点击恢复）
                         if runManager.state == .paused {
-                            HStack(spacing: 8) {
-                                Image(systemName: "pause.circle.fill")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(.orange)
-                                Text("已暂停")
-                                    .font(.system(size: 22, weight: .bold))
-                                    .foregroundColor(.orange)
+                            Button(action: {
+                                runManager.resumeRun()
+                            }) {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "play.circle.fill")
+                                        .font(.system(size: 24))
+                                        .foregroundColor(.orange)
+                                    Text("已暂停")
+                                        .font(.system(size: 22, weight: .bold))
+                                        .foregroundColor(.orange)
+                                }
+                                .padding(.horizontal, 24)
+                                .padding(.vertical, 14)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 30)
+                                        .fill(Color.orange.opacity(0.25))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 30)
+                                                .stroke(Color.orange, lineWidth: 2.5)
+                                        )
+                                )
+                                .shadow(color: Color.orange.opacity(0.3), radius: 8, x: 0, y: 4)
                             }
-                            .padding(.horizontal, 24)
-                            .padding(.vertical, 14)
-                            .background(
-                                RoundedRectangle(cornerRadius: 30)
-                                    .fill(Color.orange.opacity(0.25))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 30)
-                                            .stroke(Color.orange, lineWidth: 2.5)
-                                    )
-                            )
-                            .shadow(color: Color.orange.opacity(0.3), radius: 8, x: 0, y: 4)
                             .padding(.top, 20)
                             .transition(.scale.combined(with: .opacity))
                             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: runManager.state)
@@ -323,12 +327,12 @@ struct RunningView: View {
             Text("请在系统设置中开启位置服务，才能使用GPS功能记录跑步路线。")
         }
         .alert("记录保存失败", isPresented: $showSaveFailedAlert) {
-            Button("取消", role: .cancel) {
+            Button("不保存", role: .cancel) {
                 // 取消保存，直接返回
                 runManager.reset()
                 dismiss()
             }
-            Button("强制保存", role: .destructive) {
+            Button("要保存", role: .destructive) {
                 // 强制保存记录
                 if let record = pendingRecord {
                     recordStore.addRecord(record, forceSave: true)
