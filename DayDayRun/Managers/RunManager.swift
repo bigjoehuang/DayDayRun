@@ -1,0 +1,299 @@
+//
+//  RunManager.swift
+//  DayDayRun
+//
+//  跑步管理器 - 协调各个功能模块
+//
+
+import Foundation
+import Combine
+import UIKit
+
+class RunManager: NSObject, ObservableObject {
+    @Published var state: RunState = .notStarted
+    @Published var elapsedTime: TimeInterval = 0
+    @Published var distance: Double = 0 // 单位：公里
+    @Published var pace: Double = 0 // 单位：分钟/公里
+    @Published var locationCoordinates: [LocationCoordinate] = [] // GPS轨迹点
+    @Published var countdownNumber: Int = 3 // 倒数数字
+    @Published var locationPermissionDenied: Bool = false // GPS权限被拒绝
+    @Published var locationServicesDisabled: Bool = false // 位置服务未开启
+    
+    private var timer: Timer?
+    private var startTime: Date?
+    private var pausedTime: TimeInterval = 0 // 累积的暂停时间
+    private var pauseStartTime: Date? // 当前暂停开始的时间
+    
+    // 各个功能管理器
+    private let locationTracker: LocationTracker
+    private let voiceAnnouncementManager: VoiceAnnouncementManager
+    private let hapticFeedbackManager: HapticFeedbackManager
+    private let countdownManager: CountdownManager
+    
+    var settingsStore: SettingsStore? // 设置存储，由外部注入
+    
+    override init() {
+        // 初始化各个管理器
+        hapticFeedbackManager = HapticFeedbackManager()
+        voiceAnnouncementManager = VoiceAnnouncementManager(hapticFeedback: hapticFeedbackManager)
+        locationTracker = LocationTracker()
+        countdownManager = CountdownManager()
+        
+        super.init()
+        
+        // 设置代理
+        locationTracker.delegate = self
+        voiceAnnouncementManager.delegate = self
+        countdownManager.delegate = self
+        
+        // 监听应用进入后台和回到前台的通知
+        setupBackgroundNotifications()
+    }
+    
+    private func setupBackgroundNotifications() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(applicationDidEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(applicationWillEnterForeground),
+            name: UIApplication.willEnterForegroundNotification,
+            object: nil
+        )
+    }
+    
+    @objc private func applicationDidEnterBackground() {
+        // 应用进入后台时，如果正在跑步，暂停GPS更新（因为allowsBackgroundLocationUpdates = false）
+        // 但保持计时器运行，这样时间仍然准确
+        if state == .running {
+            locationTracker.stopTracking()
+        }
+    }
+    
+    @objc private func applicationWillEnterForeground() {
+        // 应用回到前台时，如果正在跑步，恢复GPS更新
+        if state == .running {
+            locationTracker.startTracking()
+        }
+    }
+    
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+    
+    func startRun() {
+        // 防止重复调用
+        guard state == .notStarted else { return }
+        
+        // 根据设置决定是否倒计时
+        if let settings = settingsStore?.settings, settings.enableCountdown {
+            // 开始倒数
+            state = .countdown
+            countdownManager.startCountdown()
+        } else {
+            // 直接开始跑步，不倒数
+            startActualRun()
+        }
+    }
+    
+    private func startActualRun() {
+        state = .running
+        startTime = Date()
+        pausedTime = 0
+        pauseStartTime = nil
+        locationCoordinates = []
+        
+        // 重置各个管理器
+        locationTracker.reset()
+        voiceAnnouncementManager.reset()
+        
+        // 开始位置跟踪
+        locationTracker.startTracking()
+        
+        // 开始计时器
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.updateMetrics()
+        }
+        // 将Timer添加到common RunLoop模式，确保在滚动等情况下也能正常工作
+        RunLoop.current.add(timer!, forMode: .common)
+    }
+    
+    func pauseRun() {
+        // 防止重复调用
+        guard state == .running else { return }
+        
+        state = .paused
+        timer?.invalidate()
+        timer = nil
+        // 停止位置更新
+        locationTracker.stopTracking()
+        // 记录暂停开始的时间
+        pauseStartTime = Date()
+    }
+    
+    func resumeRun() {
+        // 防止重复调用
+        guard state == .paused else { return }
+        
+        state = .running
+        // 累积暂停时间
+        if let pauseStartTime = pauseStartTime {
+            let pauseDuration = Date().timeIntervalSince(pauseStartTime)
+            pausedTime += pauseDuration
+            self.pauseStartTime = nil
+        }
+        
+        // 恢复后，重置播报基准点
+        voiceAnnouncementManager.reset()
+        
+        // 恢复位置更新
+        locationTracker.startTracking()
+        
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.updateMetrics()
+        }
+        // 将Timer添加到common RunLoop模式，确保在滚动等情况下也能正常工作
+        RunLoop.current.add(timer!, forMode: .common)
+    }
+    
+    func endRun() {
+        state = .finished
+        timer?.invalidate()
+        timer = nil
+        // 停止位置更新
+        locationTracker.stopTracking()
+    }
+    
+    func reset() {
+        state = .notStarted
+        elapsedTime = 0
+        distance = 0
+        pace = 0
+        countdownNumber = 3
+        startTime = nil
+        pausedTime = 0
+        pauseStartTime = nil
+        locationCoordinates = []
+        locationPermissionDenied = false
+        locationServicesDisabled = false
+        
+        timer?.invalidate()
+        timer = nil
+        
+        // 重置各个管理器
+        countdownManager.cancel()
+        locationTracker.reset()
+        voiceAnnouncementManager.reset()
+    }
+    
+    private func updateMetrics() {
+        guard let startTime = startTime else { return }
+        
+        let currentTime = Date()
+        elapsedTime = currentTime.timeIntervalSince(startTime) - pausedTime
+        
+        // 如果使用GPS，距离由GPS计算；否则使用模拟数据
+        if locationCoordinates.isEmpty {
+            // 计算距离（模拟）
+            distance = 3.3 * elapsedTime / 1000.0 // 转换为公里
+        }
+        // 如果使用GPS，distance会在locationTracker中更新
+        
+        // 计算配速（分钟/公里）
+        // 配速 = 总时间（分钟）/ 总距离（公里）
+        // 设置最小距离阈值（10米），避免距离太小时配速异常
+        let minDistanceForPace: Double = 0.01 // 0.01公里 = 10米
+        if distance >= minDistanceForPace && elapsedTime > 0 {
+            pace = (elapsedTime / 60.0) / distance
+        } else {
+            pace = 0
+        }
+        
+        // 检查是否需要语音播报
+        voiceAnnouncementManager.checkAndAnnounce()
+    }
+    
+    // MARK: - 格式化方法（直接使用RunMetricsFormatter）
+    
+    func formattedTime(_ time: TimeInterval) -> String {
+        RunMetricsFormatter.formattedTime(time)
+    }
+    
+    func formattedDistance(_ distance: Double) -> String {
+        RunMetricsFormatter.formattedDistance(distance)
+    }
+    
+    func formattedPace(_ pace: Double) -> String {
+        RunMetricsFormatter.formattedPace(pace)
+    }
+}
+
+// MARK: - LocationTrackerDelegate
+
+extension RunManager: LocationTrackerDelegate {
+    func locationTrackerDidUpdateDistance(_ distance: Double) {
+        self.distance += distance
+    }
+    
+    func locationTrackerDidUpdateCoordinate(_ coordinate: LocationCoordinate) {
+        locationCoordinates.append(coordinate)
+    }
+    
+    func locationTrackerDidChangePermission(denied: Bool, servicesDisabled: Bool) {
+        locationPermissionDenied = denied
+        locationServicesDisabled = servicesDisabled
+    }
+}
+
+// MARK: - VoiceAnnouncementDelegate
+
+extension RunManager: VoiceAnnouncementDelegate {
+    func shouldAnnounceTime() -> Bool {
+        return settingsStore?.settings.enableVoiceAnnouncement ?? false
+    }
+    
+    func shouldAnnounceDistance() -> Bool {
+        return settingsStore?.settings.enableVoiceAnnouncement ?? false
+    }
+    
+    func getElapsedTime() -> TimeInterval {
+        return elapsedTime
+    }
+    
+    func getDistance() -> Double {
+        return distance
+    }
+    
+    func getTimeInterval() -> Int {
+        return settingsStore?.settings.timeInterval ?? 30
+    }
+    
+    func getDistanceInterval() -> Double {
+        return settingsStore?.settings.distanceInterval ?? 1.0
+    }
+}
+
+// MARK: - CountdownManagerDelegate
+
+extension RunManager: CountdownManagerDelegate {
+    func countdownDidUpdate(_ number: Int) {
+        countdownNumber = number
+    }
+    
+    func countdownDidFinish() {
+        startActualRun()
+    }
+    
+    func shouldSpeak(_ text: String) {
+        if let settings = settingsStore?.settings, settings.enableVoiceAnnouncement {
+            voiceAnnouncementManager.speak(text)
+        }
+    }
+    
+    func shouldVibrate() {
+        hapticFeedbackManager.vibrate()
+    }
+}
