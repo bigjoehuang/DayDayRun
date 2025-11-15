@@ -352,10 +352,8 @@ struct RunningView: View {
         isEndButtonPressed = true
         endButtonProgress = 0.0
         
-        // 如果正在跑步，先暂停
-        if runManager.state == .running {
-            runManager.pauseRun()
-        }
+        // 注意：不在长按开始时暂停，只在达到5秒后结束
+        // 这样用户可以随时松开取消，不会影响跑步状态
         
         // 创建定时器，每0.1秒更新一次进度
         let totalDuration: TimeInterval = 5.0 // 5秒
@@ -394,10 +392,7 @@ struct RunningView: View {
         isEndButtonPressed = false
         endButtonProgress = 0.0
         
-        // 如果之前是跑步状态，恢复跑步
-        if runManager.state == .paused && runManager.distance > 0 {
-            runManager.resumeRun()
-        }
+        // 取消倒计时时不需要恢复跑步状态，因为从未暂停过
     }
     
     private func endRun() {
