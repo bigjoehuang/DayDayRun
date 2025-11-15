@@ -9,6 +9,8 @@ import Foundation
 import Combine
 import CoreLocation
 import AVFoundation
+import AVFAudio
+import UIKit
 
 enum RunState {
     case notStarted
@@ -40,12 +42,33 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     private var lastAnnouncedDistance: Double = 0 // 上次播报的距离点（公里）
     var settingsStore: SettingsStore? // 设置存储，由外部注入
     
+    // 震动反馈
+    private let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
+    
     // 倒数
     private var countdownTimer: Timer?
     
     override init() {
         super.init()
         setupLocationManager()
+        setupAudioSession()
+        setupHapticFeedback()
+    }
+    
+    private func setupHapticFeedback() {
+        // 准备震动反馈生成器
+        impactFeedback.prepare()
+    }
+    
+    private func setupAudioSession() {
+        do {
+            // 配置音频会话，允许语音播报与音乐/其他音频混合播放
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(.playback, mode: .spokenAudio, options: [.mixWithOthers, .duckOthers])
+            try audioSession.setActive(true)
+        } catch {
+            print("音频会话配置失败: \(error.localizedDescription)")
+        }
     }
     
     private func setupLocationManager() {
@@ -63,13 +86,24 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         // 请求位置权限
         requestLocationPermission()
         
-        // 开始倒数
-        startCountdown()
+        // 根据设置决定是否倒计时
+        if let settings = settingsStore?.settings, settings.enableCountdown {
+            // 开始倒数
+            startCountdown()
+        } else {
+            // 直接开始跑步，不倒数
+            startActualRun()
+        }
     }
     
     private func startCountdown() {
         state = .countdown
         countdownNumber = 3
+        
+        // 如果开启语音播报，立即播报"3"
+        if let settings = settingsStore?.settings, settings.enableVoiceAnnouncement {
+            speak("\(countdownNumber)")
+        }
         
         // 每秒倒数一次
         countdownTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] timer in
@@ -80,7 +114,18 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
             
             self.countdownNumber -= 1
             
-            if self.countdownNumber <= 0 {
+            if self.countdownNumber > 0 {
+                // 如果开启语音播报，播报数字
+                if let settings = self.settingsStore?.settings, settings.enableVoiceAnnouncement {
+                    self.speak("\(self.countdownNumber)")
+                }
+            } else if self.countdownNumber == 0 {
+                // 如果开启语音播报，播报"开始"并震动
+                if let settings = self.settingsStore?.settings, settings.enableVoiceAnnouncement {
+                    self.speak("开始")
+                }
+                self.vibrate()
+            } else {
                 // 倒数完成，开始真正的跑步
                 timer.invalidate()
                 self.countdownTimer = nil
@@ -228,6 +273,13 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
     
     private func announceTime() {
+        // 检查是否开启语音播报
+        guard let settings = settingsStore?.settings, settings.enableVoiceAnnouncement else {
+            // 即使不播报，也震动一次
+            vibrate()
+            return
+        }
+        
         let hours = Int(elapsedTime) / 3600
         let minutes = (Int(elapsedTime) % 3600) / 60
         
@@ -239,9 +291,17 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         
         speak(announcement)
+        vibrate() // 震动一次
     }
     
     private func announceDistance() {
+        // 检查是否开启语音播报
+        guard let settings = settingsStore?.settings, settings.enableVoiceAnnouncement else {
+            // 即使不播报，也震动一次
+            vibrate()
+            return
+        }
+        
         let hours = Int(elapsedTime) / 3600
         let minutes = (Int(elapsedTime) % 3600) / 60
         let seconds = Int(elapsedTime) % 60
@@ -265,14 +325,37 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         
         let announcement = "已经跑了\(distanceString)，耗时\(timeString)"
         speak(announcement)
+        vibrate() // 震动一次
     }
     
     private func speak(_ text: String) {
+        // 确保音频会话已激活
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            print("激活音频会话失败: \(error.localizedDescription)")
+        }
+        
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
         utterance.rate = 0.5 // 语速（0.0-1.0）
         utterance.volume = 1.0 // 音量（0.0-1.0）
+        utterance.pitchMultiplier = 1.0 // 音调
+        
+        // 确保在播放前停止之前的播报（避免重叠）
+        if speechSynthesizer.isSpeaking {
+            speechSynthesizer.stopSpeaking(at: .immediate)
+        }
+        
         speechSynthesizer.speak(utterance)
+    }
+    
+    // MARK: - 震动反馈
+    
+    private func vibrate() {
+        impactFeedback.impactOccurred()
+        // 准备下一次震动（提高响应速度）
+        impactFeedback.prepare()
     }
     
     // MARK: - CLLocationManagerDelegate

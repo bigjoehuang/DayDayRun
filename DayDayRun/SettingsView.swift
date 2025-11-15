@@ -23,6 +23,24 @@ struct SettingsView: View {
     var body: some View {
         NavigationView {
             Form {
+                Section(header: Text("基本设置")) {
+                    Toggle("开启语音播报", isOn: Binding(
+                        get: { settingsStore.settings.enableVoiceAnnouncement },
+                        set: { newValue in
+                            settingsStore.settings.enableVoiceAnnouncement = newValue
+                            settingsStore.save()
+                        }
+                    ))
+                    
+                    Toggle("跑步开始倒计时", isOn: Binding(
+                        get: { settingsStore.settings.enableCountdown },
+                        set: { newValue in
+                            settingsStore.settings.enableCountdown = newValue
+                            settingsStore.save()
+                        }
+                    ))
+                }
+                
                 Section(header: Text("语音播报设置")) {
                     HStack {
                         Text("时间间隔")

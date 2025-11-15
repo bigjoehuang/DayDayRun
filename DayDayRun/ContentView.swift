@@ -12,6 +12,7 @@ struct ContentView: View {
     @StateObject private var recordStore = RunRecordStore()
     @StateObject private var settingsStore = SettingsStore()
     @State private var showRunningView = false
+    @State private var showSettings = false
     
     var body: some View {
         NavigationView {
@@ -48,9 +49,20 @@ struct ContentView: View {
             .navigationTitle("跑步")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    NavigationLink(destination: RunHistoryView(recordStore: recordStore)) {
-                        Image(systemName: "list.bullet")
-                            .foregroundColor(.blue)
+                    HStack(spacing: 20) {
+                        // 设置按钮
+                        Button(action: {
+                            showSettings = true
+                        }) {
+                            Image(systemName: "gearshape.fill")
+                                .foregroundColor(.blue)
+                        }
+                        
+                        // 记录列表按钮
+                        NavigationLink(destination: RunHistoryView(recordStore: recordStore)) {
+                            Image(systemName: "list.bullet")
+                                .foregroundColor(.blue)
+                        }
                     }
                 }
             }
@@ -58,6 +70,9 @@ struct ContentView: View {
                 NavigationView {
                     RunningView(runManager: runManager, recordStore: recordStore, settingsStore: settingsStore)
                 }
+            }
+            .sheet(isPresented: $showSettings) {
+                SettingsView(settingsStore: settingsStore)
             }
         }
     }
