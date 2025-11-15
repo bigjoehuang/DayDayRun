@@ -12,6 +12,7 @@ protocol LocationTrackerDelegate: AnyObject {
     func locationTrackerDidUpdateDistance(_ distance: Double)
     func locationTrackerDidUpdateCoordinate(_ coordinate: LocationCoordinate)
     func locationTrackerDidChangePermission(denied: Bool, servicesDisabled: Bool)
+    func locationTrackerDidDetectWeakSignal() // GPS信号弱提示
 }
 
 class LocationTracker: NSObject, CLLocationManagerDelegate {
@@ -21,10 +22,15 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
     private var lastLocation: CLLocation?
     private var samplingTimer: Timer? // 固定时间间隔采样定时器
     private var lastSamplingTime: Date? // 上次采样时间
+    private var lastWeakSignalAlertTime: Date? // 上次弱信号提示时间
+    private var weakSignalCount: Int = 0 // 连续弱信号计数
     
     var locationPermissionDenied: Bool = false
     var locationServicesDisabled: Bool = false
     var gpsSamplingInterval: Int = 5 // GPS采样时间间隔（秒），默认5秒
+    
+    private let weakSignalThreshold: Double = 15.0 // 弱信号阈值（米），horizontalAccuracy > 15米认为信号弱
+    private let weakSignalAlertInterval: TimeInterval = 30.0 // 弱信号提示间隔（秒），避免频繁播报
     
     override init() {
         super.init()
@@ -123,6 +129,42 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
         samplingTimer?.invalidate()
         samplingTimer = nil
         lastSamplingTime = nil
+        lastWeakSignalAlertTime = nil
+        weakSignalCount = 0
+    }
+    
+    // MARK: - GPS信号强度检测
+    
+    private func checkGPSSignalStrength(_ location: CLLocation) {
+        // 检查horizontalAccuracy（水平精度）
+        // 值越小表示精度越高，值越大表示精度越低（信号弱）
+        // 通常：< 10米 = 良好，10-20米 = 一般，> 20米 = 弱
+        
+        if location.horizontalAccuracy > weakSignalThreshold {
+            // 信号弱
+            weakSignalCount += 1
+            
+            // 连续3次检测到弱信号，且距离上次提示超过30秒，才进行提示
+            if weakSignalCount >= 3 {
+                let now = Date()
+                if let lastAlertTime = lastWeakSignalAlertTime {
+                    let timeSinceLastAlert = now.timeIntervalSince(lastAlertTime)
+                    if timeSinceLastAlert >= weakSignalAlertInterval {
+                        delegate?.locationTrackerDidDetectWeakSignal()
+                        lastWeakSignalAlertTime = now
+                        weakSignalCount = 0 // 重置计数
+                    }
+                } else {
+                    // 第一次检测到弱信号
+                    delegate?.locationTrackerDidDetectWeakSignal()
+                    lastWeakSignalAlertTime = now
+                    weakSignalCount = 0 // 重置计数
+                }
+            }
+        } else {
+            // 信号正常，重置计数
+            weakSignalCount = 0
+        }
     }
     
     private func requestLocationPermission() {
@@ -146,6 +188,9 @@ class LocationTracker: NSObject, CLLocationManagerDelegate {
     
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
+        
+        // 检测GPS信号强度
+        checkGPSSignalStrength(location)
         
         // 过滤掉不准确的位置（精度要求更严格）
         guard location.horizontalAccuracy > 0 && location.horizontalAccuracy < 20 else { return }

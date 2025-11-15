@@ -277,6 +277,13 @@ extension RunManager: LocationTrackerDelegate {
         locationPermissionDenied = denied
         locationServicesDisabled = servicesDisabled
     }
+    
+    func locationTrackerDidDetectWeakSignal() {
+        // GPS信号弱，进行语音提示
+        if let settings = settingsStore?.settings, settings.enableVoiceAnnouncement {
+            voiceAnnouncementManager.speak("GPS信号弱，定位可能不准确")
+        }
+    }
 }
 
 // MARK: - VoiceAnnouncementDelegate
