@@ -13,10 +13,91 @@ struct ContentView: View {
     @StateObject private var settingsStore = SettingsStore()
     @State private var showRunningView = false
     @State private var showSettings = false
+    @State private var showLastRecordDetail = false
     
     var body: some View {
         NavigationView {
             VStack(spacing: 30) {
+                // 最近一次跑步记录卡片
+                if let lastRecord = recordStore.lastRecord, runManager.state == .notStarted || runManager.state == .finished {
+                    VStack(spacing: 12) {
+                        HStack {
+                            Text("最近一次跑步")
+                                .font(.headline)
+                                .foregroundColor(.primary)
+                            Spacer()
+                            Image(systemName: "clock.fill")
+                                .foregroundColor(.blue)
+                        }
+                        
+                        HStack(spacing: 20) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("日期")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                Text(formatDate(lastRecord.date))
+                                    .font(.subheadline)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.primary)
+                            }
+                            
+                            Spacer()
+                            
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text("距离")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                Text(formatDistance(lastRecord.distance))
+                                    .font(.subheadline)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.green)
+                            }
+                            
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text("时间")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                Text(formatTime(lastRecord.duration))
+                                    .font(.subheadline)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.orange)
+                            }
+                        }
+                        
+                        if lastRecord.averagePace > 0 {
+                            Divider()
+                            
+                            HStack {
+                                Text("配速")
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                                Spacer()
+                                Text(formatPace(lastRecord.averagePace) + " /公里")
+                                    .font(.subheadline)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.primary)
+                            }
+                        }
+                        
+                        Button(action: {
+                            showLastRecordDetail = true
+                        }) {
+                            Text("查看详情")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 36)
+                                .background(Color.blue)
+                                .cornerRadius(8)
+                        }
+                    }
+                    .padding()
+                    .background(Color(.systemGray6))
+                    .cornerRadius(12)
+                    .padding(.horizontal)
+                    .padding(.top)
+                }
+                
                 // 本周跑步统计卡片
                 if !recordStore.thisWeekRecords.isEmpty {
                     VStack(spacing: 12) {
@@ -198,7 +279,53 @@ struct ContentView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsView(settingsStore: settingsStore)
             }
+            .sheet(isPresented: $showLastRecordDetail) {
+                if let lastRecord = recordStore.lastRecord {
+                    NavigationView {
+                        RunDetailView(record: lastRecord)
+                    }
+                }
+            }
         }
+    }
+    
+    // MARK: - 格式化方法
+    
+    private func formatDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.locale = Locale(identifier: "zh_CN")
+        return formatter.string(from: date)
+    }
+    
+    private func formatTime(_ time: TimeInterval) -> String {
+        let hours = Int(time) / 3600
+        let minutes = Int(time) / 60 % 60
+        let seconds = Int(time) % 60
+        
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            return String(format: "%d:%02d", minutes, seconds)
+        }
+    }
+    
+    private func formatDistance(_ distance: Double) -> String {
+        if distance < 1.0 {
+            return String(format: "%.0f 米", distance * 1000)
+        } else {
+            return String(format: "%.2f 公里", distance)
+        }
+    }
+    
+    private func formatPace(_ pace: Double) -> String {
+        if pace == 0 {
+            return "--:--"
+        }
+        let minutes = Int(pace)
+        let seconds = Int((pace - Double(minutes)) * 60)
+        return String(format: "%02d:%02d", minutes, seconds)
     }
 }
 

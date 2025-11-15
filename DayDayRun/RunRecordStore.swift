@@ -80,6 +80,11 @@ class RunRecordStore: ObservableObject {
     
     // MARK: - 统计功能
     
+    /// 最近一次跑步记录
+    var lastRecord: RunRecord? {
+        records.first
+    }
+    
     /// 总跑步次数
     var totalRuns: Int {
         records.count
