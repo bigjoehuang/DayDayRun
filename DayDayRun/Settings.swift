@@ -27,11 +27,14 @@ class SettingsStore: ObservableObject {
     private let saveKey = "RunSettings"
     
     init() {
-        if let data = UserDefaults.standard.data(forKey: saveKey),
-           let decoded = try? JSONDecoder().decode(RunSettings.self, from: data) {
-            self.settings = decoded
-        } else {
-            self.settings = RunSettings() // 默认值：5分钟，1公里
+        // 先设置默认值，避免启动时阻塞
+        self.settings = RunSettings()
+        // 异步加载设置，避免启动时阻塞
+        DispatchQueue.main.async { [weak self] in
+            if let data = UserDefaults.standard.data(forKey: self?.saveKey ?? "RunSettings"),
+               let decoded = try? JSONDecoder().decode(RunSettings.self, from: data) {
+                self?.settings = decoded
+            }
         }
     }
     

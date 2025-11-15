@@ -17,6 +17,64 @@ struct ContentView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 30) {
+                // 如果有正在进行的跑步，显示状态卡片
+                if runManager.state == .running || runManager.state == .paused || runManager.state == .countdown {
+                    VStack(spacing: 15) {
+                        HStack {
+                            Image(systemName: runManager.state == .running ? "figure.run" : runManager.state == .paused ? "pause.circle.fill" : "timer")
+                                .font(.title2)
+                                .foregroundColor(runManager.state == .running ? .green : runManager.state == .paused ? .orange : .blue)
+                            
+                            Text(runManager.state == .running ? "正在跑步" : runManager.state == .paused ? "已暂停" : "倒计时中")
+                                .font(.headline)
+                                .foregroundColor(.primary)
+                            
+                            Spacer()
+                        }
+                        
+                        if runManager.state != .countdown {
+                            HStack(spacing: 20) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("耗时")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    Text(runManager.formattedTime(runManager.elapsedTime))
+                                        .font(.title3)
+                                        .fontWeight(.semibold)
+                                }
+                                
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("距离")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    Text(runManager.formattedDistance(runManager.distance))
+                                        .font(.title3)
+                                        .fontWeight(.semibold)
+                                }
+                                
+                                Spacer()
+                            }
+                        }
+                        
+                        Button(action: {
+                            showRunningView = true
+                        }) {
+                            Text(runManager.state == .paused ? "继续跑步" : "查看详情")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 44)
+                                .background(runManager.state == .running ? Color.green : runManager.state == .paused ? Color.orange : Color.blue)
+                                .cornerRadius(10)
+                        }
+                    }
+                    .padding()
+                    .background(Color(.systemGray6))
+                    .cornerRadius(12)
+                    .padding(.horizontal)
+                    .padding(.top)
+                }
+                
                 Spacer()
                 
                 // 应用标题或图标
@@ -32,10 +90,12 @@ struct ContentView: View {
                 
                 // 开始跑步按钮
                 Button(action: {
-                    runManager.reset()
+                    if runManager.state == .notStarted || runManager.state == .finished {
+                        runManager.reset()
+                    }
                     showRunningView = true
                 }) {
-                    Text("开始跑步")
+                    Text(runManager.state == .notStarted || runManager.state == .finished ? "开始跑步" : "继续跑步")
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)

@@ -13,7 +13,10 @@ class RunRecordStore: ObservableObject {
     private let saveKey = "RunRecords"
     
     init() {
-        loadRecords()
+        // 异步加载记录，避免启动时阻塞
+        DispatchQueue.main.async { [weak self] in
+            self?.loadRecords()
+        }
     }
     
     func addRecord(_ record: RunRecord) {

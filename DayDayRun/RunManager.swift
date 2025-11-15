@@ -36,14 +36,20 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let locationManager = CLLocationManager()
     private var lastLocation: CLLocation?
     
-    // 语音播报
-    private let speechSynthesizer = AVSpeechSynthesizer()
+    // 语音播报（延迟初始化，避免启动时阻塞）
+    private lazy var speechSynthesizer: AVSpeechSynthesizer = {
+        return AVSpeechSynthesizer()
+    }()
     private var lastAnnouncedTime: TimeInterval = 0 // 上次播报的时间点（秒）
     private var lastAnnouncedDistance: Double = 0 // 上次播报的距离点（公里）
     var settingsStore: SettingsStore? // 设置存储，由外部注入
     
-    // 震动反馈
-    private let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
+    // 震动反馈（延迟初始化）
+    private lazy var impactFeedback: UIImpactFeedbackGenerator = {
+        let feedback = UIImpactFeedbackGenerator(style: .heavy)
+        feedback.prepare()
+        return feedback
+    }()
     
     // 倒数
     private var countdownTimer: Timer?
@@ -51,13 +57,10 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     override init() {
         super.init()
         setupLocationManager()
-        setupAudioSession()
-        setupHapticFeedback()
-    }
-    
-    private func setupHapticFeedback() {
-        // 准备震动反馈生成器
-        impactFeedback.prepare()
+        // 延迟初始化音频会话，避免启动时阻塞（延迟更长时间）
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.setupAudioSession()
+        }
     }
     
     private func setupAudioSession() {
@@ -72,16 +75,22 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
     
     private func setupLocationManager() {
-        locationManager.delegate = self
+        // 延迟设置delegate，避免启动时初始化位置服务
         locationManager.desiredAccuracy = kCLLocationAccuracyBest
         locationManager.distanceFilter = 5 // 每5米更新一次位置
         locationManager.allowsBackgroundLocationUpdates = false
         locationManager.pausesLocationUpdatesAutomatically = false
+        // delegate在需要时再设置（在startRun时）
     }
     
     func startRun() {
         // 防止重复调用
         guard state == .notStarted else { return }
+        
+        // 设置delegate（延迟到需要时，避免启动时初始化位置服务）
+        if locationManager.delegate == nil {
+            locationManager.delegate = self
+        }
         
         // 请求位置权限
         requestLocationPermission()
@@ -228,7 +237,10 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
         countdownTimer?.invalidate()
         countdownTimer = nil
         locationManager.stopUpdatingLocation()
-        speechSynthesizer.stopSpeaking(at: .immediate)
+        // 如果语音合成器已初始化，停止播报
+        if speechSynthesizer.isSpeaking {
+            speechSynthesizer.stopSpeaking(at: .immediate)
+        }
     }
     
     private func updateMetrics() {
@@ -334,11 +346,16 @@ class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
     
     private func speak(_ text: String) {
-        // 确保音频会话已激活
-        do {
-            try AVAudioSession.sharedInstance().setActive(true)
-        } catch {
-            print("激活音频会话失败: \(error.localizedDescription)")
+        // 延迟初始化语音合成器（避免启动时阻塞）
+        _ = speechSynthesizer // 触发懒加载
+        
+        // 确保音频会话已激活（在主线程异步执行，避免阻塞）
+        DispatchQueue.main.async {
+            do {
+                try AVAudioSession.sharedInstance().setActive(true)
+            } catch {
+                print("激活音频会话失败: \(error.localizedDescription)")
+            }
         }
         
         let utterance = AVSpeechUtterance(string: text)
