@@ -41,93 +41,93 @@ struct RunningView: View {
                 }
             } else {
                 // 正常跑步界面
-                VStack(spacing: 40) {
-                    Spacer()
-                    
-                    // 耗时显示
-                    VStack(spacing: 8) {
-                        Text("耗时")
-                            .font(.system(size: 16))
-                            .foregroundColor(.gray)
-                        Text(runManager.formattedTime(runManager.elapsedTime))
-                            .font(.system(size: 64, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                    }
-                    
-                    // 已跑公里数
-                    VStack(spacing: 8) {
-                        Text("距离")
-                            .font(.system(size: 16))
-                            .foregroundColor(.gray)
-                        Text(runManager.formattedDistance(runManager.distance))
-                            .font(.system(size: 48, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                    }
-                    
-                    // 当前配速
-                    VStack(spacing: 8) {
-                        Text("配速")
-                            .font(.system(size: 16))
-                            .foregroundColor(.gray)
-                        Text(runManager.formattedPace(runManager.pace))
-                            .font(.system(size: 36, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white)
-                    }
-                    
-                    // 当前步频
-                    VStack(spacing: 8) {
-                        Text("步频")
-                            .font(.system(size: 16))
-                            .foregroundColor(.gray)
-                        Text("\(runManager.cadence)")
-                            .font(.system(size: 36, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white)
-                        Text("步/分钟")
-                            .font(.system(size: 12))
-                            .foregroundColor(.gray)
-                    }
-                    
-                    Spacer()
-                    
-                    // 控制按钮
-                    HStack(spacing: 30) {
-                        // 暂停/继续按钮
-                        Button(action: {
-                            if runManager.state == .running {
-                                runManager.pauseRun()
-                            } else if runManager.state == .paused {
-                                runManager.resumeRun()
-                            }
-                        }) {
-                            Image(systemName: runManager.state == .running ? "pause.fill" : "play.fill")
-                                .font(.system(size: 24))
+                ScrollView {
+                    VStack(spacing: 25) {
+                        // 已跑公里数（放在最上面）
+                        VStack(spacing: 8) {
+                            Text("距离")
+                                .font(.system(size: 16))
+                                .foregroundColor(.gray)
+                            Text(runManager.formattedDistance(runManager.distance))
+                                .font(.system(size: 48, weight: .bold, design: .rounded))
                                 .foregroundColor(.white)
-                                .frame(width: 70, height: 70)
-                                .background(Color.orange)
-                                .clipShape(Circle())
+                        }
+                        .padding(.top, 20)
+                        
+                        // 耗时显示
+                        VStack(spacing: 8) {
+                            Text("耗时")
+                                .font(.system(size: 16))
+                                .foregroundColor(.gray)
+                            Text(runManager.formattedTime(runManager.elapsedTime))
+                                .font(.system(size: 64, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
                         }
                         
-                        // 结束按钮
-                        Button(action: {
-                            // 记录点击结束按钮前的状态（用于取消时恢复）
-                            wasRunningBeforeEnd = (runManager.state == .running)
-                            // 如果正在跑步，先暂停
-                            if runManager.state == .running {
-                                runManager.pauseRun()
-                            }
-                            showEndRunConfirmation = true
-                        }) {
-                            Image(systemName: "stop.fill")
-                                .font(.system(size: 24))
+                        // 当前配速
+                        VStack(spacing: 8) {
+                            Text("配速")
+                                .font(.system(size: 16))
+                                .foregroundColor(.gray)
+                            Text(runManager.formattedPace(runManager.pace))
+                                .font(.system(size: 36, weight: .semibold, design: .rounded))
                                 .foregroundColor(.white)
-                                .frame(width: 70, height: 70)
-                                .background(Color.red)
-                                .clipShape(Circle())
                         }
+                        
+                        // 当前步频
+                        VStack(spacing: 8) {
+                            Text("步频")
+                                .font(.system(size: 16))
+                                .foregroundColor(.gray)
+                            Text("\(max(0, runManager.cadence))")
+                                .font(.system(size: 36, weight: .semibold, design: .rounded))
+                                .foregroundColor(.white)
+                            Text("步/分钟")
+                                .font(.system(size: 12))
+                                .foregroundColor(.gray)
+                        }
+                        
+                        // 控制按钮
+                        HStack(spacing: 30) {
+                            // 暂停/继续按钮
+                            Button(action: {
+                                if runManager.state == .running {
+                                    runManager.pauseRun()
+                                } else if runManager.state == .paused {
+                                    runManager.resumeRun()
+                                }
+                            }) {
+                                Image(systemName: runManager.state == .running ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.white)
+                                    .frame(width: 70, height: 70)
+                                    .background(Color.orange)
+                                    .clipShape(Circle())
+                            }
+                            
+                            // 结束按钮
+                            Button(action: {
+                                // 记录点击结束按钮前的状态（用于取消时恢复）
+                                wasRunningBeforeEnd = (runManager.state == .running)
+                                // 如果正在跑步，先暂停
+                                if runManager.state == .running {
+                                    runManager.pauseRun()
+                                }
+                                showEndRunConfirmation = true
+                            }) {
+                                Image(systemName: "stop.fill")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.white)
+                                    .frame(width: 70, height: 70)
+                                    .background(Color.red)
+                                    .clipShape(Circle())
+                            }
+                        }
+                        .padding(.top, 20)
+                        .padding(.bottom, 50)
                     }
-                    .padding(.bottom, 50)
+                    .padding()
                 }
-                .padding()
             }
         }
         .navigationBarBackButtonHidden(true)

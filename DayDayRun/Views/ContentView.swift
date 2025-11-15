@@ -92,7 +92,7 @@ struct ContentView: View {
                                             .font(.subheadline)
                                             .foregroundColor(.secondary)
                                         Spacer()
-                                        Text("\(lastRecord.averageCadence) 步/分钟")
+                                        Text("\(max(0, lastRecord.averageCadence)) 步/分钟")
                                             .font(.subheadline)
                                             .fontWeight(.semibold)
                                             .foregroundColor(.primary)

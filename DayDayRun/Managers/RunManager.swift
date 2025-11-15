@@ -225,14 +225,19 @@ class RunManager: NSObject, ObservableObject {
         guard let startTime = startTime else { return }
         
         let currentTime = Date()
-        elapsedTime = currentTime.timeIntervalSince(startTime) - pausedTime
+        let calculatedTime = currentTime.timeIntervalSince(startTime) - pausedTime
+        // 确保时间不为负数
+        elapsedTime = max(0, calculatedTime)
         
         // 如果使用GPS，距离由GPS计算；否则使用模拟数据
         if locationCoordinates.isEmpty {
             // 计算距离（模拟）
-            distance = 3.3 * elapsedTime / 1000.0 // 转换为公里
+            let calculatedDistance = 3.3 * elapsedTime / 1000.0 // 转换为公里
+            // 确保距离不为负数
+            distance = max(0, calculatedDistance)
         }
-        // 如果使用GPS，distance会在locationTracker中更新
+        // 如果使用GPS，distance会在locationTracker中更新，但也要确保不为负
+        distance = max(0, distance)
         
         // 计算配速（分钟/公里）
         // 配速 = 总时间（分钟）/ 总距离（公里）
@@ -240,6 +245,8 @@ class RunManager: NSObject, ObservableObject {
         let minDistanceForPace: Double = 0.01 // 0.01公里 = 10米
         if distance >= minDistanceForPace && elapsedTime > 0 {
             pace = (elapsedTime / 60.0) / distance
+            // 确保配速不为负数
+            pace = max(0, pace)
         } else {
             pace = 0
         }
@@ -269,7 +276,11 @@ class RunManager: NSObject, ObservableObject {
 
 extension RunManager: LocationTrackerDelegate {
     func locationTrackerDidUpdateDistance(_ distance: Double) {
-        self.distance += distance
+        // 确保距离增量不为负数，只累加正数
+        let safeDistance = max(0, distance)
+        self.distance += safeDistance
+        // 确保总距离不为负数
+        self.distance = max(0, self.distance)
     }
     
     func locationTrackerDidUpdateCoordinate(_ coordinate: LocationCoordinate) {
@@ -346,10 +357,11 @@ extension RunManager: CountdownManagerDelegate {
 
 extension RunManager: CadenceTrackerDelegate {
     func cadenceTrackerDidUpdate(_ cadence: Int) {
-        self.cadence = cadence
+        // 确保步频不为负数
+        self.cadence = max(0, cadence)
         // 累积步频值用于计算平均值（只在跑步状态下累积）
-        if state == .running && cadence > 0 {
-            cadenceSum += cadence
+        if state == .running && self.cadence > 0 {
+            cadenceSum += self.cadence
             cadenceCount += 1
         }
     }
@@ -359,6 +371,8 @@ extension RunManager: CadenceTrackerDelegate {
         guard cadenceCount > 0 else {
             return 0
         }
-        return cadenceSum / cadenceCount
+        let average = cadenceSum / cadenceCount
+        // 确保平均步频不为负数
+        return max(0, average)
     }
 }

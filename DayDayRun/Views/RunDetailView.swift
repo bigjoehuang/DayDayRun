@@ -106,7 +106,7 @@ struct RunDetailView: View {
                         Text("平均步频")
                             .font(.headline)
                             .foregroundColor(.secondary)
-                        Text("\(record.averageCadence)")
+                        Text("\(max(0, record.averageCadence))")
                             .font(.system(size: 36, weight: .semibold, design: .rounded))
                             .foregroundColor(.primary)
                         Text("步/分钟")
@@ -146,8 +146,9 @@ struct RunDetailView: View {
                             .font(.caption)
                             .foregroundColor(.secondary)
                         // 假设平均步长0.7米
-                        let steps = Int(record.distance * 1000 / 0.7)
-                        Text("\(steps) 步")
+                        let safeDistance = max(0, record.distance)
+                        let steps = Int(safeDistance * 1000 / 0.7)
+                        Text("\(max(0, steps)) 步")
                             .font(.headline)
                             .foregroundColor(.primary)
                     }

@@ -163,7 +163,7 @@ struct RunRecordRow: View {
                 
                 // 步频
                 if record.averageCadence > 0 {
-                    Label("步频: \(record.averageCadence) 步/分钟", systemImage: "figure.run")
+                    Label("步频: \(max(0, record.averageCadence)) 步/分钟", systemImage: "figure.run")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
