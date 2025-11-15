@@ -1,0 +1,348 @@
+//
+//  RunManager.swift
+//  DayDayRun
+//
+//  Created by h joe on 2025/11/15.
+//
+
+import Foundation
+import Combine
+import CoreLocation
+import AVFoundation
+
+enum RunState {
+    case notStarted
+    case countdown // 倒数状态
+    case running
+    case paused
+    case finished
+}
+
+class RunManager: NSObject, ObservableObject, CLLocationManagerDelegate {
+    @Published var state: RunState = .notStarted
+    @Published var elapsedTime: TimeInterval = 0
+    @Published var distance: Double = 0 // 单位：公里
+    @Published var pace: Double = 0 // 单位：分钟/公里
+    @Published var locationCoordinates: [LocationCoordinate] = [] // GPS轨迹点
+    @Published var countdownNumber: Int = 3 // 倒数数字
+    
+    private var timer: Timer?
+    private var startTime: Date?
+    private var pausedTime: TimeInterval = 0 // 累积的暂停时间
+    private var pauseStartTime: Date? // 当前暂停开始的时间
+    
+    private let locationManager = CLLocationManager()
+    private var lastLocation: CLLocation?
+    
+    // 语音播报
+    private let speechSynthesizer = AVSpeechSynthesizer()
+    private var lastAnnouncedTime: TimeInterval = 0 // 上次播报的时间点（秒）
+    private var lastAnnouncedDistance: Double = 0 // 上次播报的距离点（公里）
+    var settingsStore: SettingsStore? // 设置存储，由外部注入
+    
+    // 倒数
+    private var countdownTimer: Timer?
+    
+    override init() {
+        super.init()
+        setupLocationManager()
+    }
+    
+    private func setupLocationManager() {
+        locationManager.delegate = self
+        locationManager.desiredAccuracy = kCLLocationAccuracyBest
+        locationManager.distanceFilter = 5 // 每5米更新一次位置
+        locationManager.allowsBackgroundLocationUpdates = false
+        locationManager.pausesLocationUpdatesAutomatically = false
+    }
+    
+    func startRun() {
+        // 防止重复调用
+        guard state == .notStarted else { return }
+        
+        // 请求位置权限
+        requestLocationPermission()
+        
+        // 开始倒数
+        startCountdown()
+    }
+    
+    private func startCountdown() {
+        state = .countdown
+        countdownNumber = 3
+        
+        // 每秒倒数一次
+        countdownTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] timer in
+            guard let self = self else {
+                timer.invalidate()
+                return
+            }
+            
+            self.countdownNumber -= 1
+            
+            if self.countdownNumber <= 0 {
+                // 倒数完成，开始真正的跑步
+                timer.invalidate()
+                self.countdownTimer = nil
+                self.startActualRun()
+            }
+        }
+    }
+    
+    private func startActualRun() {
+        state = .running
+        startTime = Date()
+        pausedTime = 0
+        pauseStartTime = nil
+        locationCoordinates = []
+        lastLocation = nil
+        lastAnnouncedTime = 0
+        lastAnnouncedDistance = 0
+        
+        // 开始位置更新
+        locationManager.startUpdatingLocation()
+        
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.updateMetrics()
+        }
+    }
+    
+    private func requestLocationPermission() {
+        let status = locationManager.authorizationStatus
+        if status == .notDetermined {
+            locationManager.requestWhenInUseAuthorization()
+        }
+    }
+    
+    func pauseRun() {
+        // 防止重复调用
+        guard state == .running else { return }
+        
+        state = .paused
+        timer?.invalidate()
+        timer = nil
+        // 停止位置更新
+        locationManager.stopUpdatingLocation()
+        // 记录暂停开始的时间
+        pauseStartTime = Date()
+        // 确保updateMetrics不再被调用，数据保持当前值
+    }
+    
+    func resumeRun() {
+        // 防止重复调用
+        guard state == .paused else { return }
+        
+        state = .running
+        // 累积暂停时间
+        if let pauseStartTime = pauseStartTime {
+            let pauseDuration = Date().timeIntervalSince(pauseStartTime)
+            pausedTime += pauseDuration
+            self.pauseStartTime = nil
+        }
+        // 恢复后，使用新的设置，重置播报基准点
+        // 这样恢复后会基于当前时间和距离重新计算播报间隔
+        lastAnnouncedTime = elapsedTime
+        lastAnnouncedDistance = distance
+        
+        // 恢复位置更新
+        locationManager.startUpdatingLocation()
+        
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.updateMetrics()
+        }
+    }
+    
+    func endRun() {
+        state = .finished
+        timer?.invalidate()
+        timer = nil
+        // 停止位置更新
+        locationManager.stopUpdatingLocation()
+    }
+    
+    func reset() {
+        state = .notStarted
+        elapsedTime = 0
+        distance = 0
+        pace = 0
+        countdownNumber = 3
+        startTime = nil
+        pausedTime = 0
+        pauseStartTime = nil
+        locationCoordinates = []
+        lastLocation = nil
+        lastAnnouncedTime = 0
+        lastAnnouncedDistance = 0
+        timer?.invalidate()
+        timer = nil
+        countdownTimer?.invalidate()
+        countdownTimer = nil
+        locationManager.stopUpdatingLocation()
+        speechSynthesizer.stopSpeaking(at: .immediate)
+    }
+    
+    private func updateMetrics() {
+        guard let startTime = startTime else { return }
+        
+        let currentTime = Date()
+        elapsedTime = currentTime.timeIntervalSince(startTime) - pausedTime
+        
+        // 如果使用GPS，距离由GPS计算；否则使用模拟数据
+        if locationCoordinates.isEmpty {
+            // 计算距离（模拟）
+            distance = 3.3 * elapsedTime / 1000.0 // 转换为公里
+        }
+        // 如果使用GPS，distance会在locationManager中更新
+        
+        // 计算配速（分钟/公里）
+        // 配速 = 总时间（分钟）/ 总距离（公里）
+        // 设置最小距离阈值（10米），避免距离太小时配速异常
+        let minDistanceForPace: Double = 0.01 // 0.01公里 = 10米
+        if distance >= minDistanceForPace && elapsedTime > 0 {
+            pace = (elapsedTime / 60.0) / distance
+        } else {
+            pace = 0
+        }
+        
+        // 检查是否需要语音播报
+        checkAndAnnounce()
+    }
+    
+    // MARK: - 语音播报
+    
+    private func checkAndAnnounce() {
+        guard let settings = settingsStore?.settings else { return }
+        
+        // 检查时间播报（每X分钟）
+        let timeIntervalSeconds = Double(settings.timeInterval) * 60.0
+        if elapsedTime - lastAnnouncedTime >= timeIntervalSeconds {
+            announceTime()
+            lastAnnouncedTime = elapsedTime
+        }
+        
+        // 检查距离播报（每Y公里）
+        if distance - lastAnnouncedDistance >= settings.distanceInterval {
+            announceDistance()
+            lastAnnouncedDistance = distance
+        }
+    }
+    
+    private func announceTime() {
+        let hours = Int(elapsedTime) / 3600
+        let minutes = (Int(elapsedTime) % 3600) / 60
+        
+        var announcement = ""
+        if hours > 0 {
+            announcement = "已经跑了\(hours)小时\(minutes)分钟"
+        } else {
+            announcement = "已经跑了\(minutes)分钟"
+        }
+        
+        speak(announcement)
+    }
+    
+    private func announceDistance() {
+        let hours = Int(elapsedTime) / 3600
+        let minutes = (Int(elapsedTime) % 3600) / 60
+        let seconds = Int(elapsedTime) % 60
+        
+        var timeString = ""
+        if hours > 0 {
+            timeString = "\(hours)小时\(minutes)分钟"
+        } else if minutes > 0 {
+            timeString = "\(minutes)分钟\(seconds)秒"
+        } else {
+            timeString = "\(seconds)秒"
+        }
+        
+        let distanceString: String
+        if distance < 1.0 {
+            let meters = Int(distance * 1000)
+            distanceString = "\(meters)米"
+        } else {
+            distanceString = String(format: "%.2f公里", distance)
+        }
+        
+        let announcement = "已经跑了\(distanceString)，耗时\(timeString)"
+        speak(announcement)
+    }
+    
+    private func speak(_ text: String) {
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+        utterance.rate = 0.5 // 语速（0.0-1.0）
+        utterance.volume = 1.0 // 音量（0.0-1.0）
+        speechSynthesizer.speak(utterance)
+    }
+    
+    // MARK: - CLLocationManagerDelegate
+    
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        
+        // 过滤掉不准确的位置
+        guard location.horizontalAccuracy > 0 && location.horizontalAccuracy < 50 else { return }
+        
+        // 记录GPS坐标点
+        let coordinate = LocationCoordinate(from: location)
+        locationCoordinates.append(coordinate)
+        
+        // 计算实际距离（基于GPS）
+        if let lastLocation = lastLocation {
+            let distanceIncrement = location.distance(from: lastLocation) / 1000.0 // 转换为公里
+            // 只累加有效的距离增量（过滤GPS漂移，通常单次移动不会超过100米）
+            if distanceIncrement > 0 && distanceIncrement < 0.1 {
+                distance += distanceIncrement
+            }
+        } else {
+            // 第一个GPS点，初始化距离为0（或可以设置为一个很小的值）
+            // 这里保持distance为0，直到有第二个点才开始计算距离
+        }
+        
+        lastLocation = location
+    }
+    
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        print("位置更新失败: \(error.localizedDescription)")
+    }
+    
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        if status == .denied || status == .restricted {
+            print("位置权限被拒绝")
+        }
+    }
+    
+    // 格式化时间显示
+    func formattedTime(_ time: TimeInterval) -> String {
+        let hours = Int(time) / 3600
+        let minutes = Int(time) / 60 % 60
+        let seconds = Int(time) % 60
+        
+        if hours > 0 {
+            return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            return String(format: "%02d:%02d", minutes, seconds)
+        }
+    }
+    
+    // 格式化距离显示
+    func formattedDistance(_ distance: Double) -> String {
+        if distance < 1.0 {
+            return String(format: "%.2f", distance * 1000) + " 米"
+        } else {
+            return String(format: "%.2f", distance) + " 公里"
+        }
+    }
+    
+    // 格式化配速显示
+    func formattedPace(_ pace: Double) -> String {
+        if pace == 0 {
+            return "--:--"
+        }
+        let minutes = Int(pace)
+        let seconds = Int((pace - Double(minutes)) * 60)
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
+}
+
